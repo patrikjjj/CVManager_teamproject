@@ -1,0 +1,38 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# Node / React
+node_modules/
+dist/
+coverage/
+.vite/
+
+# IDEs and editors
+.idea/
+.vscode/
+.vs/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docker/local data
+*.pid
+
+# Runtime CV uploads, except committed demo files
+cv-backend/CvManager.Api/uploads/*
+!cv-backend/CvManager.Api/uploads/alice-cv.html
+!cv-backend/CvManager.Api/uploads/bob-cv.html

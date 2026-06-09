@@ -6,5 +6,5 @@ public class Role
 
     public string Name { get; set; } = string.Empty;
 
-    public virtual ICollection<UserAccount> Users { get; set; } = new List<UserAccoubt>();
+    public virtual ICollection<UserAccount> Users { get; set; } = new List<UserAccount>();
 }

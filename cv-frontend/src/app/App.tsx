@@ -10,9 +10,9 @@ export function App() {
   const navItems = [
     { to: '/', label: 'CVs' },
     { to: '/upload', label: 'Upload' },
-    ...(user?.roles.includes('ADMIN') ? [{ to: '/admin/settings', label: 'Settings' }] : [])
+    ...(user?.roles?.includes('ADMIN') ? [{ to: '/admin/settings', label: 'Settings' }] : [])
   ];
-  
+
   useEffect(() => {
     function handleAuthChanged() {
       setUser(getCurrentUser());

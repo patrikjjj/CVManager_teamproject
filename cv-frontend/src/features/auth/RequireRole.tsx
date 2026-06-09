@@ -13,7 +13,7 @@ export function RequireRole({ role, children }: RequireRoleProps) {
         return <Navigate to="/login" replace />;
     }
 
-    if (!user.roles.includes(role)) {
+    if (!user.roles?.includes(role)) {
         return <Navigate to="/" replace />;
     }
 

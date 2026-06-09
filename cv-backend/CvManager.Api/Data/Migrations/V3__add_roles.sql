@@ -9,6 +9,11 @@ CREATE TABLE user_role (
     PRIMARY KEY (user_id, role_id)
 );
 
+INSERT INTO role (id, name)
+VALUES
+    (1, 'USER'),
+    (2, 'ADMIN');
+
 INSERT INTO user_role (user_id, role_id)
 SELECT id, 1 FROM user_account;
 

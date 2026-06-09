@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace CvManager.Admin.Controller;
 
-[Authorize(Roles = AppRoles.Admin)]
+//[Authorize(Roles = AppRoles.Admin)]
 [ApiController]
 [Route("api/admin/settings")]
 public class AdminSettingsController : ControllerBase

@@ -64,12 +64,12 @@ public class CvService
 
     public CvResponse CreateCv(CvCreateRequest request)
     {
+        var currentUser = _currentUserService.GetRequiredUser();
         if (request.OwnerUserId == null)
         {
             throw new BadRequestException("Owner user is required", "OWNER_REQUIRED");
         }
 
-        var currentUser = _currentUserService.GetRequiredUser();
         EnsureOwnerAllowed(currentUser, request.OwnerUserId.Value);
 
         var owner = _dbContext.Users.FirstOrDefault(user => user.Id == request.OwnerUserId.Value)
@@ -202,11 +202,16 @@ public class CvService
 
     public string GetUploadedHtml(long id)
     {
-        var cv = FindCv(id);
-        var path = cv.UploadedHtmlFilePath;
+        return ReadUploadedHtml(FindCv(id));
+    }
+
+    // Reads the stored HTML for an already-resolved (and authorized) CV,
+    // avoiding a second ownership lookup when the caller already holds the entity.
+    public string ReadUploadedHtml(Cv cv)
+    {
         try
         {
-            return File.ReadAllText(path, Encoding.UTF8);
+            return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);
         }
         catch (IOException)
         {

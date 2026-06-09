@@ -10,6 +10,7 @@ public class CurrentUserService
     private readonly AppDbContext _dbContext;
     private readonly AsIsSecurityOptions _securityOptions;
     private readonly AdminAccessService _adminAccessService;
+    private CurrentUser? _cachedUser;
 
     public CurrentUserService(
         IHttpContextAccessor httpContextAccessor,
@@ -25,6 +26,11 @@ public class CurrentUserService
 
     public CurrentUser GetRequiredUser()
     {
+        if (_cachedUser != null)
+        {
+            return _cachedUser;
+        }
+
         var token = GetBearerToken();
         var expectedPrefix = _securityOptions.DemoTokenPrefix + "-";
         if (!token.StartsWith(expectedPrefix, StringComparison.Ordinal))
@@ -42,11 +48,12 @@ public class CurrentUserService
             .FirstOrDefault(existingUser => existingUser.Id == userId)
             ?? throw Unauthorized();
 
-        return new CurrentUser(
+        _cachedUser = new CurrentUser(
             user.Id,
             user.Email,
             user.DisplayName,
             _adminAccessService.IsAdmin(user));
+        return _cachedUser;
     }
 
     private string GetBearerToken()

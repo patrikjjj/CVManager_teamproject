@@ -11,7 +11,7 @@ export function App() {
   const navItems = [
     { to: '/', label: 'CVs' },
     { to: '/upload', label: 'Upload' },
-    ...(user?.roles?.includes(Roles.Admin)) ? [{ to: '/admin/settings', label: 'Settings' }] : [])
+    ...(user?.roles?.includes(Roles.Admin) ? [{ to: '/admin/settings', label: 'Settings' }] : [])
   ];
 
   useEffect(() => {

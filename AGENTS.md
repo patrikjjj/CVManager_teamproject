@@ -7,6 +7,9 @@ Keep changes small, reviewable, and aligned with the existing backend/frontend s
 
 - Branch names must include the related GitHub issue number and ticket name when the work comes from a GitHub issue.
 - Do not include the literal `#` character in branch names.
+- Match the README branch prefixes:
+  - use `feature/` for new functionality,
+  - use `bugfix/` for bug fixes.
 - Convert the GitHub issue title to a short lowercase slug:
   - lowercase all words,
   - replace spaces and punctuation with hyphens,
@@ -15,31 +18,41 @@ Keep changes small, reviewable, and aligned with the existing backend/frontend s
 - Use this default pattern for GitHub issue work:
 
 ```text
-codex/<issue-number>-<github-issue-title-slug>
+feature/<issue-number>-<github-issue-title-slug>
+bugfix/<issue-number>-<github-issue-title-slug>
 ```
 
 - If there is no GitHub issue number, use the task title slug:
 
 ```text
-codex/<task-title-slug>
+feature/<task-title-slug>
+bugfix/<task-title-slug>
 ```
 
 - Example:
 
 ```text
-codex/1-user-passwords-are-not-handled-securely
-codex/update-agent-working-agreement
+bugfix/1-user-passwords-are-not-handled-securely
+feature/update-agent-working-agreement
 ```
 
 ## Commit Messages
 
-- Use Conventional Commits:
+- Commit messages must be written in English and describe the change clearly.
+- Match the README's conventional-style examples:
+
+```text
+feat: add login page
+fix: resolve validation bug
+docs: update README
+```
+
+- Scopes are allowed when they make the affected area clearer:
 
 ```text
 fix(auth): hash stored user passwords
 test(auth): cover password verification
 docs(auth): document demo user password migration
-refactor(users): rename password field to password hash
 ```
 
 - Keep each commit focused on one logical change.

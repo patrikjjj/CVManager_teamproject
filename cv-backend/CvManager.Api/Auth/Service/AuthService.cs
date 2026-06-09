@@ -26,7 +26,9 @@ public class AuthService
     public LoginResponse Login(LoginRequest request)
     {
         var email = request.Email ?? string.Empty;
-        var user = _dbContext.Users.AsNoTracking()
+        var user = _dbContext.Users
+            .Include(u => u.Roles)
+            .AsNoTracking()
             .FirstOrDefault(u => u.Email.ToLower() == email.ToLower())
             ?? throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
 
@@ -36,7 +38,7 @@ public class AuthService
         }
 
         var token = _securityOptions.DemoTokenPrefix + "-" + user.Id;
-        var admin = string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, token);
+        var roles = user.Roles.Select(role => role.Name).ToList();
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, roles, token);
     }
 }

@@ -149,3 +149,45 @@ run again from scratch.
   backend database schema changes.
 - Do not commit real secrets or local `.env` files.
 - Keep the application runnable locally as it grows.
+
+
+# Git Workflow ja koostööreeglid
+
+## Branchid
+
+* `main` sisaldab alati töötavat koodi.
+* Uue funktsionaalsuse või vea paranduse jaoks luuakse eraldi branch kujul:
+
+  * `feature/nimi`
+  * `bugfix/nimi`
+
+## Commitid
+
+Commiti sõnumid kirjutatakse inglise keeles ja kirjeldavalt.
+
+Näited:
+
+* `feat: add login page`
+* `fix: resolve validation bug`
+* `docs: update README`
+
+## Pull Requestid
+
+* Kõik muudatused lähevad `main` branchi ainult Pull Requesti kaudu.
+* PR peab sisaldama lühikirjeldust tehtud muudatustest.
+* Enne merge'i peab vähemalt üks tiimiliige tegema code review.
+
+## Code Review
+
+Review käigus kontrollitakse:
+
+* koodi loetavust
+* funktsionaalsust
+* stiilijuhendi järgimist
+* võimalikke vigu
+
+## Merge
+
+* Kasutame "Squash and Merge" meetodit.
+* Otse `main` branchi pushimine ei ole lubatud.
+* Konfliktide lahendamise eest vastutab PR autor.

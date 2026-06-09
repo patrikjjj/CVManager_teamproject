@@ -30,3 +30,7 @@ export function logout() {
   localStorage.removeItem(AUTH_KEY);
   window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
+
+export function hasRole(role: string) {
+  return getCurrentUser()?.roles.includes(role) ?? false;
+}

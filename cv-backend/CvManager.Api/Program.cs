@@ -34,6 +34,10 @@ builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AsIsSecurityO
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
 
+// Authorization
+builder.Services.AddAuthentication();
+builder.Services.AddAuthorization();
+
 // Application services.
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
@@ -84,6 +88,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

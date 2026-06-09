@@ -4,5 +4,4 @@ public record LoginResponse(
     long UserId,
     string Email,
     string DisplayName,
-    bool Admin,
-    string Token);
+    bool Admin);

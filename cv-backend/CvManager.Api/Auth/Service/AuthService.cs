@@ -1,4 +1,3 @@
-using CvManager.Admin.Service;
 using CvManager.Auth.Dto;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
@@ -13,18 +12,18 @@ public class AuthService
 {
     private readonly AppDbContext _dbContext;
     private readonly AsIsSecurityOptions _securityOptions;
-    private readonly AdminOptions _adminOptions;
+    private readonly AdminAccessService _adminAccessService;
     private readonly IPasswordHasher<UserAccount> _passwordHasher;
 
     public AuthService(
         AppDbContext dbContext,
         AsIsSecurityOptions securityOptions,
-        AdminOptions adminOptions,
+        AdminAccessService adminAccessService,
         IPasswordHasher<UserAccount> passwordHasher)
     {
         _dbContext = dbContext;
         _securityOptions = securityOptions;
-        _adminOptions = adminOptions;
+        _adminAccessService = adminAccessService;
         _passwordHasher = passwordHasher;
     }
 
@@ -41,7 +40,7 @@ public class AuthService
         }
 
         var token = _securityOptions.DemoTokenPrefix + "-" + user.Id;
-        var admin = string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
+        var admin = _adminAccessService.IsAdmin(user);
         return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, token);
     }
 

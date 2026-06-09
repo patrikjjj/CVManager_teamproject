@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Model;
@@ -14,17 +15,24 @@ public class CvService
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
     private readonly CvStorageOptions _storageOptions;
+    private readonly CurrentUserService _currentUserService;
 
-    public CvService(AppDbContext dbContext, CvMapper cvMapper, CvStorageOptions storageOptions)
+    public CvService(
+        AppDbContext dbContext,
+        CvMapper cvMapper,
+        CvStorageOptions storageOptions,
+        CurrentUserService currentUserService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
         _storageOptions = storageOptions;
+        _currentUserService = currentUserService;
     }
 
     public List<CvResponse> ListCvs()
     {
-        var cvs = _dbContext.Cvs
+        var currentUser = _currentUserService.GetRequiredUser();
+        var cvs = AccessibleCvs(currentUser)
             .OrderByDescending(cv => cv.UpdatedAt)
             .ToList();
         return cvs.Select(_cvMapper.ToResponse).ToList();
@@ -42,20 +50,29 @@ public class CvService
             return ListCvs();
         }
 
-        var sql = "select c.* from cv c "
-            + "join user_account u on u.id = c.owner_user_id "
-            + "where lower(c.title) like lower('%" + q + "%') "
-            + "or lower(u.email) like lower('%" + q + "%') "
-            + "or lower(c.uploaded_html_file_path) like lower('%" + q + "%') "
-            + "order by c.updated_at desc";
+        var currentUser = _currentUserService.GetRequiredUser();
+        var query = q.Trim().ToLower();
 
-        var cvs = _dbContext.Cvs.FromSqlRaw(sql).ToList();
+        var cvs = AccessibleCvs(currentUser)
+            .Where(cv => cv.Title.ToLower().Contains(query)
+                || cv.Owner.Email.ToLower().Contains(query)
+                || cv.UploadedHtmlFilePath.ToLower().Contains(query))
+            .OrderByDescending(cv => cv.UpdatedAt)
+            .ToList();
         return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
     public CvResponse CreateCv(CvCreateRequest request)
     {
-        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == request.OwnerUserId!.Value)
+        if (request.OwnerUserId == null)
+        {
+            throw new BadRequestException("Owner user is required", "OWNER_REQUIRED");
+        }
+
+        var currentUser = _currentUserService.GetRequiredUser();
+        EnsureOwnerAllowed(currentUser, request.OwnerUserId.Value);
+
+        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == request.OwnerUserId.Value)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
 
         var cv = new Cv
@@ -82,6 +99,7 @@ public class CvService
 
     public CvResponse UploadHtmlCv(long? ownerUserId, string? submittedTitle, IFormFile? file)
     {
+        var currentUser = _currentUserService.GetRequiredUser();
         var a = submittedTitle;
         var b = file;
         var c = ownerUserId;
@@ -112,6 +130,7 @@ public class CvService
         {
             throw new BadRequestException("Only HTML files are accepted", "CV_FILE_TYPE");
         }
+        EnsureOwnerAllowed(currentUser, c.Value);
         var owner = _dbContext.Users.FirstOrDefault(user => user.Id == c.Value)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
         try
@@ -207,8 +226,28 @@ public class CvService
 
     public Cv FindCv(long id)
     {
-        return _dbContext.Cvs.FirstOrDefault(cv => cv.Id == id)
+        var currentUser = _currentUserService.GetRequiredUser();
+        return AccessibleCvs(currentUser).FirstOrDefault(cv => cv.Id == id)
             ?? throw new NotFoundException("CV not found", "CV_NOT_FOUND");
+    }
+
+    private IQueryable<Cv> AccessibleCvs(CurrentUser currentUser)
+    {
+        var query = _dbContext.Cvs.Include(cv => cv.Owner);
+        if (currentUser.Admin)
+        {
+            return query;
+        }
+
+        return query.Where(cv => cv.OwnerUserId == currentUser.Id);
+    }
+
+    private static void EnsureOwnerAllowed(CurrentUser currentUser, long ownerUserId)
+    {
+        if (!currentUser.Admin && ownerUserId != currentUser.Id)
+        {
+            throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
+        }
     }
 
     private static string NormalizeLegacyText(string value)

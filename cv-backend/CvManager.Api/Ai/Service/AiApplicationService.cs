@@ -45,6 +45,8 @@ public class AiApplicationService
 
     public List<AiSuggestionResponse> ListSuggestions(long cvId)
     {
+        _cvService.FindCv(cvId);
+
         return _dbContext.AiSuggestions.AsNoTracking()
             .Where(suggestion => suggestion.CvId == cvId)
             .OrderByDescending(suggestion => suggestion.CreatedAt)

@@ -22,9 +22,11 @@ public class CvService
         _storageOptions = storageOptions;
     }
 
-    public List<CvResponse> ListCvs()
+    public List<CvResponse> ListCvs(long? ownerUserId, bool archived)
     {
-        var cvs = _dbContext.Cvs
+        var query = FilterCvs(ownerUserId, archived);
+
+        var cvs = query
             .OrderByDescending(cv => cv.UpdatedAt)
             .ToList();
         return cvs.Select(_cvMapper.ToResponse).ToList();
@@ -35,21 +37,21 @@ public class CvService
         return _cvMapper.ToResponse(FindCv(id));
     }
 
-    public List<CvResponse> SearchCvs(string? q)
+    public List<CvResponse> SearchCvs(string? q, long? ownerUserId, bool archived)
     {
         if (string.IsNullOrWhiteSpace(q))
         {
-            return ListCvs();
+            return ListCvs(ownerUserId, archived);
         }
 
-        var sql = "select c.* from cv c "
-            + "join user_account u on u.id = c.owner_user_id "
-            + "where lower(c.title) like lower('%" + q + "%') "
-            + "or lower(u.email) like lower('%" + q + "%') "
-            + "or lower(c.uploaded_html_file_path) like lower('%" + q + "%') "
-            + "order by c.updated_at desc";
+        var term = q.Trim().ToLower();
+        var cvs = FilterCvs(ownerUserId, archived)
+            .Where(cv => cv.Title.ToLower().Contains(term)
+                || cv.Owner.Email.ToLower().Contains(term)
+                || cv.UploadedHtmlFilePath.ToLower().Contains(term))
+            .OrderByDescending(cv => cv.UpdatedAt)
+            .ToList();
 
-        var cvs = _dbContext.Cvs.FromSqlRaw(sql).ToList();
         return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
@@ -78,6 +80,31 @@ public class CvService
         cv.UploadedHtmlFilePath = request.UploadedHtmlFilePath!;
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
+    }
+
+    public CvResponse ArchiveCv(long id)
+    {
+        var cv = FindCv(id);
+        cv.IsArchived = true;
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
+    }
+
+    public CvResponse RestoreCv(long id)
+    {
+        var cv = FindCv(id);
+        cv.IsArchived = false;
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
+    }
+
+    public void DeleteCv(long id)
+    {
+        var cv = FindCv(id);
+        var suggestions = _dbContext.AiSuggestions.Where(suggestion => suggestion.CvId == id);
+        _dbContext.AiSuggestions.RemoveRange(suggestions);
+        _dbContext.Cvs.Remove(cv);
+        _dbContext.SaveChanges();
     }
 
     public CvResponse UploadHtmlCv(long? ownerUserId, string? submittedTitle, IFormFile? file)
@@ -207,8 +234,21 @@ public class CvService
 
     public Cv FindCv(long id)
     {
-        return _dbContext.Cvs.FirstOrDefault(cv => cv.Id == id)
+        return _dbContext.Cvs.Include(cv => cv.Owner).FirstOrDefault(cv => cv.Id == id)
             ?? throw new NotFoundException("CV not found", "CV_NOT_FOUND");
+    }
+
+    private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)
+    {
+        var query = _dbContext.Cvs.Include(cv => cv.Owner)
+            .Where(cv => cv.IsArchived == archived);
+
+        if (ownerUserId.HasValue)
+        {
+            query = query.Where(cv => cv.OwnerUserId == ownerUserId.Value);
+        }
+
+        return query;
     }
 
     private static string NormalizeLegacyText(string value)

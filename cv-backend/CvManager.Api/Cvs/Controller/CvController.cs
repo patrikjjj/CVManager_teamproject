@@ -17,15 +17,18 @@ public class CvController : ControllerBase
     }
 
     [HttpGet]
-    public List<CvResponse> ListCvs()
+    public List<CvResponse> ListCvs([FromQuery] long? ownerUserId, [FromQuery] bool archived = false)
     {
-        return _cvService.ListCvs();
+        return _cvService.ListCvs(ownerUserId, archived);
     }
 
     [HttpGet("search")]
-    public List<CvResponse> SearchCvs([FromQuery] string q)
+    public List<CvResponse> SearchCvs(
+        [FromQuery] string q,
+        [FromQuery] long? ownerUserId,
+        [FromQuery] bool archived = false)
     {
-        return _cvService.SearchCvs(q);
+        return _cvService.SearchCvs(q, ownerUserId, archived);
     }
 
     [HttpGet("{id}")]
@@ -81,5 +84,24 @@ public class CvController : ControllerBase
     public CvResponse UpdateCv(long id, [FromBody] CvUpdateRequest request)
     {
         return _cvService.UpdateCv(id, request);
+    }
+
+    [HttpPost("{id}/archive")]
+    public CvResponse ArchiveCv(long id)
+    {
+        return _cvService.ArchiveCv(id);
+    }
+
+    [HttpPost("{id}/restore")]
+    public CvResponse RestoreCv(long id)
+    {
+        return _cvService.RestoreCv(id);
+    }
+
+    [HttpDelete("{id}")]
+    public IActionResult DeleteCv(long id)
+    {
+        _cvService.DeleteCv(id);
+        return NoContent();
     }
 }

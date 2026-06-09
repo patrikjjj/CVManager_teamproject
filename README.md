@@ -80,7 +80,8 @@ http://localhost:8080
 ```
 
 On first start it applies the embedded SQL migrations (`V1__initial_schema.sql`,
-`V2__seed_data.sql`) and records them in a `schema_history` table.
+`V2__seed_data.sql`, `V3__hash_user_passwords.sql`) and records them in a
+`schema_history` table.
 
 ## Frontend
 
@@ -116,6 +117,15 @@ admin@example.com / admin123
 alice@example.com / user123
 bob@example.com / user123
 ```
+
+Demo passwords are stored as password hashes in the database. Migration
+`V3__hash_user_passwords.sql` renames the credential column to `password_hash`
+and replaces the seeded plaintext demo values with ASP.NET Core Identity
+password hashes while keeping the same login passwords shown above.
+
+If a local database contains extra users with old plaintext password values,
+those users are not migrated automatically. Reset the local database or update
+those rows manually before using them.
 
 ## Useful API Calls
 

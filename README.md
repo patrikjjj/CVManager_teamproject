@@ -214,6 +214,42 @@ run again from scratch.
 - Do not commit real secrets or local `.env` files.
 - Keep the application runnable locally as it grows.
 
+## Continuous Integration
+
+Every pull request to `main` (and every push to `main`) is checked automatically
+by GitHub Actions. The workflow is defined in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs two jobs:
+
+- **Backend build & test** — builds the solution and runs the unit tests.
+- **Frontend build & type-check** — installs dependencies and runs the build
+  (which also type-checks).
+
+If a build or a test fails, the corresponding check turns red, which blocks the
+pull request from being merged.
+
+### Running checks locally
+
+Run the same checks before opening a pull request. No database is needed.
+
+Backend (.NET 10):
+
+```bash
+cd cv-backend
+dotnet build CvManager.slnx
+dotnet test CvManager.slnx
+```
+
+Frontend (Node 20):
+
+```bash
+cd cv-frontend
+npm ci
+npm run build
+```
+
+`npm run build` runs `tsc` (type-check) and then `vite build`, so a type error
+fails the build just like it does in CI.
+
 
 # Git Workflow ja koostööreeglid
 

@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+//using Microsoft.AspNetCore.Authentication;
 
 // The original schema uses "timestamp without time zone" columns; keep Npgsql lenient about DateTime kinds.
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -35,6 +36,10 @@ builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(Cv
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AsIsSecurityOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
+
+// Authorization (uncomment when CVM-002 ticket and token system is done)
+//builder.Services.AddAuthentication();
+//builder.Services.AddAuthorization();
 
 // Application services.
 builder.Services.AddScoped<AuthService>();
@@ -87,6 +92,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("frontend");
+//app.UseAuthentication();
+//app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

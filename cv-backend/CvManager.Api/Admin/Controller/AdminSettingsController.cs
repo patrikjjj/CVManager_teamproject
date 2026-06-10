@@ -1,9 +1,12 @@
 using CvManager.Admin.Dto;
 using CvManager.Admin.Service;
 using Microsoft.AspNetCore.Mvc;
+using CvManager.Common.Security;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CvManager.Admin.Controller;
 
+//[Authorize(Roles = AppRoles.Admin)]
 [ApiController]
 [Route("api/admin/settings")]
 public class AdminSettingsController : ControllerBase

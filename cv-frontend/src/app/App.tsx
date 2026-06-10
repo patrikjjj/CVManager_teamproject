@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { AUTH_CHANGED_EVENT, getCurrentUser, logout } from '../features/auth/authStore';
+import { Roles } from '../features/auth/roles';
 
-const navItems = [
-  { to: '/', label: 'CVs' },
-  { to: '/upload', label: 'Upload' },
-  { to: '/admin/settings', label: 'Settings' }
-];
+
 
 export function App() {
   const navigate = useNavigate();
   const [user, setUser] = useState(getCurrentUser());
+  const navItems = [
+    { to: '/', label: 'CVs' },
+    { to: '/upload', label: 'Upload' },
+    ...(user?.roles?.includes(Roles.Admin) ? [{ to: '/admin/settings', label: 'Settings' }] : [])
+  ];
 
   useEffect(() => {
     function handleAuthChanged() {

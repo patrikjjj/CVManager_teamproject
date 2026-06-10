@@ -9,7 +9,7 @@ export type LoginResponse = {
   userId: number;
   email: string;
   displayName: string;
-  admin: boolean;
+  roles: string[];
   token: string;
 };
 

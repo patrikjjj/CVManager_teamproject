@@ -4,12 +4,14 @@ using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Service;
 using CvManager.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CvManager.Cvs.Controller;
 
 [ApiController]
 [Route("api/cvs")]
+[Authorize]
 public class CvController : ControllerBase
 {
     private readonly CvService _cvService;

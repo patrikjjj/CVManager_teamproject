@@ -14,6 +14,8 @@ public class AppDbContext : DbContext
 
     public DbSet<UserAccount> Users => Set<UserAccount>();
 
+    public DbSet<Role> Roles => Set<Role>();
+
     public DbSet<Cv> Cvs => Set<Cv>();
 
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
@@ -78,6 +80,27 @@ public class AppDbContext : DbContext
                 .HasColumnType("timestamp without time zone").IsRequired();
             entity.HasOne(x => x.Cv).WithMany().HasForeignKey(x => x.CvId).IsRequired();
             entity.HasIndex(x => x.CvId).HasDatabaseName("idx_ai_suggestion_cv_id");
+        });
+
+        modelBuilder.Entity<Role>(entity => 
+        {
+            entity.ToTable("role");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(50).IsRequired();
+            entity.HasIndex(x => x.Name).IsUnique();
+
+            entity.HasMany(x => x.Users)
+                .WithMany(x => x.Roles)
+                .UsingEntity<Dictionary<string, object>>(
+                    "user_role",
+                    right => right.HasOne<UserAccount>().WithMany().HasForeignKey("user_id"),
+                    left => left.HasOne<Role>().WithMany().HasForeignKey("role_id"),
+                    join => 
+                    {
+                        join.ToTable("user_role");
+                        join.HasKey("user_id", "role_id");
+                    });
         });
     }
 

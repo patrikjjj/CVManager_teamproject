@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
@@ -9,6 +9,7 @@ import { saveCurrentUser } from './authStore';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('alice@example.com');
   const [password, setPassword] = useState('user123');
   const [error, setError] = useState('');
@@ -22,7 +23,8 @@ export function LoginPage() {
     try {
       const user = await login({ email, password });
       saveCurrentUser(user);
-      navigate('/');
+      const redirectTo = (location.state as { from?: string } | null)?.from ?? '/';
+      navigate(redirectTo);
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Login failed');
     } finally {

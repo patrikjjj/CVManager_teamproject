@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Model;
@@ -14,12 +15,18 @@ public class CvService
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
     private readonly CvStorageOptions _storageOptions;
+    private readonly ICurrentUserAccessor _currentUserService;
 
-    public CvService(AppDbContext dbContext, CvMapper cvMapper, CvStorageOptions storageOptions)
+    public CvService(
+        AppDbContext dbContext,
+        CvMapper cvMapper,
+        CvStorageOptions storageOptions,
+        ICurrentUserAccessor currentUserService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
         _storageOptions = storageOptions;
+        _currentUserService = currentUserService;
     }
 
     public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
@@ -90,7 +97,6 @@ public class CvService
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
         cv.Title = request.Title!;
-        cv.UploadedHtmlFilePath = request.UploadedHtmlFilePath!;
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
     }
@@ -127,6 +133,7 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin)
     {
+        var currentUser = _currentUserService.GetRequiredUser();
         var a = submittedTitle;
         var b = file;
         var c = requesterIsAdmin ? ownerUserId ?? requesterUserId : requesterUserId;
@@ -228,12 +235,27 @@ public class CvService
         var path = cv.UploadedHtmlFilePath;
         try
         {
-            return File.ReadAllText(path, Encoding.UTF8);
+            return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);
         }
         catch (IOException)
         {
             throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
         }
+    }
+
+    private bool IsWithinUploadDir(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        var root = Path.GetFullPath(_storageOptions.UploadDir);
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(root, full);
+        return relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !Path.IsPathRooted(relative);
     }
 
     public string BuildLegacyPreview(string? input)

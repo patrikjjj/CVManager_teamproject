@@ -85,6 +85,13 @@ export function CvDetailPage() {
     return <LoadingState />;
   }
 
+  function openRawHtml() {
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <section className="page-section">
       <PageHeader
@@ -114,9 +121,9 @@ export function CvDetailPage() {
         <div className="panel">
           <div className="panel-header">
             <h3>Uploaded HTML Content</h3>
-            <a className="button secondary" href={getCvHtmlUrl(cv.id)} target="_blank" rel="noreferrer">
+            <button className="button secondary" type="button" onClick={openRawHtml}>
               Open raw HTML
-            </a>
+            </button>
           </div>
           <div className="html-render" dangerouslySetInnerHTML={{ __html: html }} />
         </div>

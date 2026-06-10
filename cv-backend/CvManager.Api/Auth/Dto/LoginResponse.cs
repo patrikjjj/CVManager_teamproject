@@ -5,4 +5,4 @@ public record LoginResponse(
     string Email,
     string DisplayName,
     bool Admin,
-    string Token);
+    List<string> Roles);

@@ -1,0 +1,2 @@
+ALTER TABLE cv ADD COLUMN content JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE cv ALTER COLUMN uploaded_html_file_path DROP NOT NULL;

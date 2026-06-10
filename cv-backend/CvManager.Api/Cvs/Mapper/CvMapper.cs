@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Model;
 
@@ -5,8 +7,20 @@ namespace CvManager.Cvs.Mapper;
 
 public class CvMapper
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     public CvResponse ToResponse(Cv cv)
     {
+        CvContent? content = null;
+        if (!string.IsNullOrWhiteSpace(cv.Content) && cv.Content != "{}")
+        {
+            content = JsonSerializer.Deserialize<CvContent>(cv.Content, JsonOptions);
+        }
+
         return new CvResponse(
             cv.Id,
             cv.Owner.Id,
@@ -15,6 +29,10 @@ public class CvMapper
             cv.UploadedHtmlFilePath,
             cv.IsArchived,
             cv.CreatedAt,
-            cv.UpdatedAt);
+            cv.UpdatedAt,
+            content);
     }
+
+    public string SerializeContent(CvContent content) =>
+        JsonSerializer.Serialize(content, JsonOptions);
 }

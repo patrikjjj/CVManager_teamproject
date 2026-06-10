@@ -1,4 +1,3 @@
-using System.Text;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Service;
@@ -45,19 +44,6 @@ public class CvController : ControllerBase
         return _cvService.GetCv(id, user.Id, user.Admin);
     }
 
-    [HttpGet("{id}/html")]
-    [Produces("text/html")]
-    public ContentResult GetCvHtml(long id)
-    {
-        var user = _currentUser.GetRequiredUser();
-        return new ContentResult
-        {
-            Content = _cvService.GetUploadedHtml(id, user.Id, user.Admin),
-            ContentType = "text/html",
-            StatusCode = StatusCodes.Status200OK
-        };
-    }
-
     [HttpPost]
     public ActionResult<CvResponse> CreateCv([FromBody] CvCreateRequest request)
     {
@@ -65,37 +51,18 @@ public class CvController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, _cvService.CreateCv(request, user.Id, user.Admin));
     }
 
-    [HttpPost("upload")]
-    [Consumes("multipart/form-data")]
-    public ActionResult<CvResponse> UploadCv(
-        [FromForm] long? ownerUserId,
-        [FromForm] string? title,
-        [FromForm(Name = "file")] IFormFile? file)
-    {
-        var user = _currentUser.GetRequiredUser();
-        return StatusCode(StatusCodes.Status201Created, _cvService.UploadHtmlCv(ownerUserId, title, file, user.Id, user.Admin));
-    }
-
-    [HttpPost("legacy-preview")]
-    [Consumes("text/plain")]
-    [Produces("text/html")]
-    public async Task<ContentResult> LegacyPreview()
-    {
-        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
-        var input = await reader.ReadToEndAsync();
-        return new ContentResult
-        {
-            Content = _cvService.BuildLegacyPreview(input),
-            ContentType = "text/html",
-            StatusCode = StatusCodes.Status200OK
-        };
-    }
-
     [HttpPut("{id}")]
     public CvResponse UpdateCv(long id, [FromBody] CvUpdateRequest request)
     {
         var user = _currentUser.GetRequiredUser();
         return _cvService.UpdateCv(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/content")]
+    public CvResponse UpdateCvContent(long id, [FromBody] CvContent content)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateCvContent(id, content, user.Id, user.Admin);
     }
 
     [HttpPost("{id}/archive")]

@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.RegularExpressions;
 using CvManager.Admin.Service;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
@@ -15,30 +13,26 @@ public class CvService
 {
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
-    private readonly CvStorageOptions _storageOptions;
     private readonly AppSettingsService _appSettingsService;
 
     public CvService(
         AppDbContext dbContext,
         CvMapper cvMapper,
-        CvStorageOptions storageOptions,
         AppSettingsService appSettingsService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
-        _storageOptions = storageOptions;
         _appSettingsService = appSettingsService;
     }
 
     public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
     {
         var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
-        var query = FilterCvs(scopedOwnerUserId, archived);
-
-        var cvs = query
+        return FilterCvs(scopedOwnerUserId, archived)
             .OrderByDescending(cv => cv.UpdatedAt)
+            .ToList()
+            .Select(_cvMapper.ToResponse)
             .ToList();
-        return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
     public CvResponse GetCv(long id, long requesterUserId, bool requesterIsAdmin)
@@ -61,15 +55,14 @@ public class CvService
         }
 
         var term = q.Trim().ToLower();
-        var cvs = FilterCvs(scopedOwnerUserId, archived)
+        return FilterCvs(scopedOwnerUserId, archived)
             .Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term)
-                || cv.UploadedHtmlFilePath.ToLower().Contains(term))
+                || cv.Owner.DisplayName.ToLower().Contains(term))
             .OrderByDescending(cv => cv.UpdatedAt)
+            .ToList()
+            .Select(_cvMapper.ToResponse)
             .ToList();
-
-        return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
     public CvResponse CreateCv(CvCreateRequest request, long requesterUserId, bool requesterIsAdmin)
@@ -78,7 +71,7 @@ public class CvService
             ? request.OwnerUserId ?? requesterUserId
             : requesterUserId;
 
-        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == ownerUserId)
+        var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
 
         EnsureCvLimitAllows(owner.Id);
@@ -88,7 +81,9 @@ public class CvService
             Owner = owner,
             OwnerUserId = owner.Id,
             Title = request.Title!,
-            UploadedHtmlFilePath = request.UploadedHtmlFilePath!
+            Content = request.Content != null
+                ? _cvMapper.SerializeContent(request.Content)
+                : "{}"
         };
 
         _dbContext.Cvs.Add(cv);
@@ -100,6 +95,14 @@ public class CvService
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
         cv.Title = request.Title!;
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
+    }
+
+    public CvResponse UpdateCvContent(long id, CvContent content, long requesterUserId, bool requesterIsAdmin)
+    {
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        cv.Content = _cvMapper.SerializeContent(content);
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
     }
@@ -123,157 +126,9 @@ public class CvService
     public void DeleteCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
-        var suggestions = _dbContext.AiSuggestions.Where(suggestion => suggestion.CvId == id);
-        _dbContext.AiSuggestions.RemoveRange(suggestions);
+        _dbContext.AiSuggestions.RemoveRange(_dbContext.AiSuggestions.Where(s => s.CvId == id));
         _dbContext.Cvs.Remove(cv);
         _dbContext.SaveChanges();
-    }
-
-    public CvResponse UploadHtmlCv(
-        long? ownerUserId,
-        string? submittedTitle,
-        IFormFile? file,
-        long requesterUserId,
-        bool requesterIsAdmin)
-    {
-        var a = submittedTitle;
-        var b = file;
-        var c = requesterIsAdmin ? ownerUserId ?? requesterUserId : requesterUserId;
-        if (b == null || b.Length == 0)
-        {
-            throw new BadRequestException("HTML file is required", "CV_FILE_REQUIRED");
-        }
-        var original = b.FileName;
-        var contentType = b.ContentType;
-        var looksHtml = false;
-        if (original != null && original.ToLower().EndsWith(".html"))
-        {
-            looksHtml = true;
-        }
-        if (original != null && original.ToLower().EndsWith(".htm"))
-        {
-            looksHtml = true;
-        }
-        if (contentType != null && contentType.ToLower().Contains("html"))
-        {
-            looksHtml = true;
-        }
-        if (!looksHtml)
-        {
-            throw new BadRequestException("Only HTML files are accepted", "CV_FILE_TYPE");
-        }
-        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == c)
-            ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
-        EnsureCvLimitAllows(owner.Id);
-        try
-        {
-            byte[] rawBytes;
-            using (var memoryStream = new MemoryStream())
-            {
-                b.CopyTo(memoryStream);
-                rawBytes = memoryStream.ToArray();
-            }
-            var html = Encoding.UTF8.GetString(rawBytes);
-            var title = a;
-            if (string.IsNullOrWhiteSpace(title))
-            {
-                var lower = html.ToLower();
-                var start = lower.IndexOf("<title>", StringComparison.Ordinal);
-                var end = lower.IndexOf("</title>", StringComparison.Ordinal);
-                if (start >= 0 && end > start)
-                {
-                    title = html.Substring(start + 7, end - (start + 7)).Trim();
-                }
-                if (string.IsNullOrWhiteSpace(title))
-                {
-                    title = original;
-                }
-                if (string.IsNullOrWhiteSpace(title))
-                {
-                    title = "Uploaded CV";
-                }
-            }
-            var cleaned = original ?? "cv.html";
-            cleaned = cleaned.Replace("\\", "/");
-            var slash = cleaned.LastIndexOf('/');
-            if (slash >= 0)
-            {
-                cleaned = cleaned.Substring(slash + 1);
-            }
-            cleaned = Regex.Replace(cleaned, "[^a-zA-Z0-9._-]", "_");
-            if (string.IsNullOrWhiteSpace(cleaned))
-            {
-                cleaned = "cv.html";
-            }
-            var stamp = DateTime.Now
-                .ToString("yyyy-MM-ddTHH:mm:ss.fffffff")
-                .Replace(":", "")
-                .Replace(".", "")
-                .Replace("-", "")
-                .Replace("T", "-");
-            var dir = _storageOptions.UploadDir;
-            Directory.CreateDirectory(dir);
-            var target = Path.Combine(dir, c + "-" + stamp + "-" + cleaned);
-            File.WriteAllText(target, html, new UTF8Encoding(false));
-            var cv = new Cv
-            {
-                Owner = owner,
-                OwnerUserId = owner.Id,
-                Title = title!,
-                UploadedHtmlFilePath = target.Replace("\\", "/")
-            };
-            _dbContext.Cvs.Add(cv);
-            _dbContext.SaveChanges();
-            return _cvMapper.ToResponse(cv);
-        }
-        catch (IOException)
-        {
-            throw new BadRequestException("Could not save uploaded CV", "CV_UPLOAD_FAILED");
-        }
-    }
-
-    public string GetUploadedHtml(long id, long requesterUserId, bool requesterIsAdmin)
-    {
-        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
-        if (!IsWithinUploadDir(cv.UploadedHtmlFilePath))
-        {
-            // The stored path escapes the configured upload directory; treat it as
-            // missing rather than reading an arbitrary file from the host.
-            throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
-        }
-        try
-        {
-            return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);
-        }
-        catch (IOException)
-        {
-            throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
-        }
-    }
-
-    private bool IsWithinUploadDir(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        var root = Path.GetFullPath(_storageOptions.UploadDir);
-        var full = Path.GetFullPath(path);
-        var relative = Path.GetRelativePath(root, full);
-        return relative != ".."
-            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            && !Path.IsPathRooted(relative);
-    }
-
-    public string BuildLegacyPreview(string? input)
-    {
-        var value = input ?? "";
-        var normalized = NormalizeLegacyText(value);
-        var withoutHeader = RemoveLegacyHeader(normalized);
-        var name = GuessLegacyName(withoutHeader);
-        var body = ConvertLegacyLines(withoutHeader);
-        return "<html><body><h1>" + name + "</h1><div>" + body + "</div></body></html>";
     }
 
     public Cv FindCv(long id)
@@ -289,7 +144,6 @@ public class CvService
         {
             throw new NotFoundException("CV not found", "CV_NOT_FOUND");
         }
-
         return cv;
     }
 
@@ -315,34 +169,5 @@ public class CvService
         {
             throw new BadRequestException("Maximum number of CVs per user reached", "CV_LIMIT_REACHED");
         }
-    }
-
-    private static string NormalizeLegacyText(string value)
-    {
-        return value.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
-    }
-
-    private static string RemoveLegacyHeader(string value)
-    {
-        if (value.StartsWith("CV:"))
-        {
-            return value.Substring(3).Trim();
-        }
-        return value;
-    }
-
-    private static string GuessLegacyName(string value)
-    {
-        var lines = value.Split('\n');
-        if (lines.Length > 0 && !string.IsNullOrWhiteSpace(lines[0]))
-        {
-            return lines[0].Trim();
-        }
-        return "Legacy CV";
-    }
-
-    private static string ConvertLegacyLines(string value)
-    {
-        return value.Replace("\n", "<br>");
     }
 }

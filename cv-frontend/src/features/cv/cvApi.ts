@@ -1,14 +1,51 @@
-import { apiRequest, apiRequestText, API_BASE_URL } from '../../app/apiClient';
+import { apiRequest } from '../../app/apiClient';
+
+export type PersonalDetails = {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+};
+
+export type EducationEntry = {
+  institution?: string;
+  degree?: string;
+  field?: string;
+  startYear?: number;
+  endYear?: number;
+};
+
+export type WorkEntry = {
+  employer?: string;
+  title?: string;
+  startDate?: string;
+  endDate?: string;
+  description?: string;
+};
+
+export type SkillEntry = { name?: string; level?: string };
+export type LanguageEntry = { name?: string; proficiency?: string };
+export type LinkEntry = { label?: string; url?: string };
+
+export type CvContent = {
+  personalDetails?: PersonalDetails;
+  summary?: string;
+  education?: EducationEntry[];
+  workExperience?: WorkEntry[];
+  skills?: SkillEntry[];
+  languages?: LanguageEntry[];
+  links?: LinkEntry[];
+};
 
 export type Cv = {
   id: number;
   ownerUserId: number;
   ownerEmail: string;
   title: string;
-  uploadedHtmlFilePath: string;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
+  content?: CvContent;
 };
 
 export type CvListParams = {
@@ -38,39 +75,32 @@ export function searchCvs(query: string, params: CvListParams = {}) {
   return apiRequest<Cv[]>(`/api/cvs/search?${search.toString()}`);
 }
 
-export function getCv(id: string) {
+export function getCv(id: string | number) {
   return apiRequest<Cv>(`/api/cvs/${id}`);
 }
 
-export function getCvHtmlUrl(id: number | string) {
-  return `${API_BASE_URL}/api/cvs/${id}/html`;
-}
-
-export async function getCvHtml(id: number | string) {
-  return apiRequestText(`/api/cvs/${id}/html`);
-}
-
-export function uploadCv(formData: FormData) {
-  return apiRequest<Cv>('/api/cvs/upload', {
+export function createCv(data: { title: string; content?: CvContent }) {
+  return apiRequest<Cv>('/api/cvs', {
     method: 'POST',
-    body: formData
+    body: JSON.stringify(data)
+  });
+}
+
+export function updateCvContent(id: number | string, content: CvContent) {
+  return apiRequest<Cv>(`/api/cvs/${id}/content`, {
+    method: 'PUT',
+    body: JSON.stringify(content)
   });
 }
 
 export function archiveCv(id: number | string) {
-  return apiRequest<Cv>(`/api/cvs/${id}/archive`, {
-    method: 'POST'
-  });
+  return apiRequest<Cv>(`/api/cvs/${id}/archive`, { method: 'POST' });
 }
 
 export function restoreCv(id: number | string) {
-  return apiRequest<Cv>(`/api/cvs/${id}/restore`, {
-    method: 'POST'
-  });
+  return apiRequest<Cv>(`/api/cvs/${id}/restore`, { method: 'POST' });
 }
 
 export function deleteCv(id: number | string) {
-  return apiRequest<void>(`/api/cvs/${id}`, {
-    method: 'DELETE'
-  });
+  return apiRequest<void>(`/api/cvs/${id}`, { method: 'DELETE' });
 }

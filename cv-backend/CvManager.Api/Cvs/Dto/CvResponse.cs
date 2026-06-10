@@ -5,7 +5,8 @@ public record CvResponse(
     long OwnerUserId,
     string OwnerEmail,
     string Title,
-    string UploadedHtmlFilePath,
+    string? UploadedHtmlFilePath,
     bool IsArchived,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    CvContent? Content);

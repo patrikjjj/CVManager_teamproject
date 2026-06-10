@@ -36,7 +36,7 @@ public class AiApplicationService
 
         var cvResponse = _cvService.GetCv(cvId, requesterUserId, requesterIsAdmin);
         var cv = _cvService.FindCv(cvResponse.Id);
-        var source = _cvService.GetUploadedHtml(cvId, requesterUserId, requesterIsAdmin);
+        var source = cvResponse.Content?.Summary ?? cvResponse.Title;
         var suggestedText = _aiService.Suggest(AiActionType.IMPROVE_SUMMARY, source);
 
         var suggestion = new AiSuggestion

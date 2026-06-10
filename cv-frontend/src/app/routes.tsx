@@ -4,8 +4,8 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { CvDetailPage } from '../features/cv/CvDetailPage';
+import { CvEditPage } from '../features/cv/CvEditPage';
 import { CvListPage } from '../features/cv/CvListPage';
-import { CvUploadPage } from '../features/cv/CvUploadPage';
 import { SettingsPage } from '../features/admin/SettingsPage';
 import { RequireRole } from '../features/auth/RequireRole';
 import { Roles } from '../features/auth/roles';
@@ -19,8 +19,9 @@ export const router = createBrowserRouter([
       { index: true, element: <RequireAuth><CvListPage /></RequireAuth> },
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
-      { path: 'upload', element: <RequireAuth><CvUploadPage /></RequireAuth> },
+      { path: 'upload', element: <RequireAuth><CvEditPage /></RequireAuth> },
       { path: 'cvs/:id', element: <RequireAuth><CvDetailPage /></RequireAuth> },
+      { path: 'cvs/:id/edit', element: <RequireAuth><CvEditPage /></RequireAuth> },
       {
         path: 'admin/settings',
         element: (

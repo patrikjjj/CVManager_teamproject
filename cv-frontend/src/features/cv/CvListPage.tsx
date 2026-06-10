@@ -70,7 +70,7 @@ export function CvListPage() {
       <PageHeader
         title={archived ? 'Archived CVs' : 'CVs'}
         description={`${archived ? 'Archived' : 'Active'} CVs for ${scope}.`}
-        actions={<Link className="button primary" to="/upload">Upload CV</Link>}
+        actions={<Link className="button primary" to="/upload">New CV</Link>}
       />
 
       <div className="page-actions">
@@ -85,7 +85,7 @@ export function CvListPage() {
       <form className="toolbar" onSubmit={handleSearch}>
         <input
           className="text-input"
-          placeholder="Search title, owner, or file path"
+          placeholder="Search by title or owner"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />

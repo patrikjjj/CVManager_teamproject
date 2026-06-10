@@ -8,6 +8,7 @@ import { LoadingState } from '../components/LoadingState';
 const navItems = [
   { to: '/', label: 'CVs', adminOnly: false },
   { to: '/upload', label: 'Upload', adminOnly: false },
+  { to: '/admin/users', label: 'Users', adminOnly: true },
   { to: '/admin/settings', label: 'Settings', adminOnly: true }
 ];
 

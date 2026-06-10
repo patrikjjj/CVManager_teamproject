@@ -155,6 +155,35 @@ input {
   color: #172026;
 }
 
+.setting-input {
+  max-width: 280px;
+}
+
+.setting-name {
+  display: grid;
+  gap: 4px;
+}
+
+.setting-name span {
+  color: #65717c;
+  font-size: 13px;
+}
+
+.toggle-control {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  color: #33404a;
+  font-weight: 600;
+}
+
+.toggle-control input {
+  width: 18px;
+  height: 18px;
+  accent-color: #176b87;
+}
+
 .button {
   display: inline-flex;
   min-height: 42px;

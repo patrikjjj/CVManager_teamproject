@@ -1,3 +1,4 @@
+using CvManager.Admin.Service;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
@@ -12,11 +13,16 @@ public class CvService
 {
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
+    private readonly AppSettingsService _appSettingsService;
 
-    public CvService(AppDbContext dbContext, CvMapper cvMapper)
+    public CvService(
+        AppDbContext dbContext,
+        CvMapper cvMapper,
+        AppSettingsService appSettingsService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
+        _appSettingsService = appSettingsService;
     }
 
     public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
@@ -67,6 +73,8 @@ public class CvService
 
         var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
+
+        EnsureCvLimitAllows(owner.Id);
 
         var cv = new Cv
         {
@@ -150,5 +158,16 @@ public class CvService
         }
 
         return query;
+    }
+
+    private void EnsureCvLimitAllows(long ownerUserId)
+    {
+        var maxCvsPerUser = _appSettingsService.GetMaxCvsPerUser();
+        var currentCount = _dbContext.Cvs.Count(cv => cv.OwnerUserId == ownerUserId);
+
+        if (currentCount >= maxCvsPerUser)
+        {
+            throw new BadRequestException("Maximum number of CVs per user reached", "CV_LIMIT_REACHED");
+        }
     }
 }

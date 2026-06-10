@@ -75,6 +75,61 @@ public class AuthServiceTests
         Assert.False(exposedPasswordMember);
     }
 
+    [Fact]
+    public void Register_WithNewEmail_CreatesUserWithHashedPasswordAndUserRole()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        dbContext.Roles.Add(new Role { Name = AppRoles.User });
+        dbContext.SaveChanges();
+        var service = CreateService(dbContext);
+
+        var response = service.Register(
+            new RegisterRequest("new@example.com", "New User", "SecurePass123!"));
+
+        Assert.True(response.UserId > 0);
+        Assert.Equal("new@example.com", response.Email);
+        Assert.Equal("New User", response.DisplayName);
+        Assert.False(response.Admin);
+        Assert.Contains(AppRoles.User, response.Roles);
+        Assert.DoesNotContain(AppRoles.Admin, response.Roles);
+
+        var stored = dbContext.Users.Single(u => u.Email == "new@example.com");
+        Assert.NotEqual("SecurePass123!", stored.PasswordHash);
+        Assert.NotEqual(
+            PasswordVerificationResult.Failed,
+            _passwordHasher.VerifyHashedPassword(stored, stored.PasswordHash, "SecurePass123!"));
+    }
+
+    [Fact]
+    public void Register_WithDuplicateEmail_ThrowsEmailTaken()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        dbContext.Roles.Add(new Role { Name = AppRoles.User });
+        dbContext.SaveChanges();
+        AddUser(dbContext, "user@example.com", "Existing User", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        var service = CreateService(dbContext);
+
+        var exception = Assert.Throws<BadRequestException>(() =>
+            service.Register(new RegisterRequest("user@example.com", "New User", "SecurePass123!")));
+
+        Assert.Equal("AUTH_EMAIL_TAKEN", exception.Code);
+    }
+
+    [Fact]
+    public void Register_WithDuplicateEmailDifferentCasing_ThrowsEmailTaken()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        dbContext.Roles.Add(new Role { Name = AppRoles.User });
+        dbContext.SaveChanges();
+        AddUser(dbContext, "user@example.com", "Existing User", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        var service = CreateService(dbContext);
+
+        var exception = Assert.Throws<BadRequestException>(() =>
+            service.Register(new RegisterRequest("USER@example.com", "New User", "SecurePass123!")));
+
+        Assert.Equal("AUTH_EMAIL_TAKEN", exception.Code);
+    }
+
     private UserAccount AddUser(
         AppDbContext dbContext,
         string email,

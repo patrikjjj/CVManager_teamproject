@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { LoginPage } from '../features/auth/LoginPage';
+import { RegisterPage } from '../features/auth/RegisterPage';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { CvDetailPage } from '../features/cv/CvDetailPage';
 import { CvEditPage } from '../features/cv/CvEditPage';
@@ -17,6 +18,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <RequireAuth><CvListPage /></RequireAuth> },
       { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
       { path: 'upload', element: <RequireAuth><CvEditPage /></RequireAuth> },
       { path: 'cvs/:id', element: <RequireAuth><CvDetailPage /></RequireAuth> },
       { path: 'cvs/:id/edit', element: <RequireAuth><CvEditPage /></RequireAuth> },

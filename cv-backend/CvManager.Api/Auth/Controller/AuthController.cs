@@ -25,7 +25,21 @@ public class AuthController : ControllerBase
     public async Task<LoginResponse> Login([FromBody] LoginRequest request)
     {
         var result = _authService.Login(request);
-        
+        await SignInAsync(result);
+        return result;
+    }
+
+    [HttpPost("register")]
+    [AllowAnonymous]
+    public async Task<LoginResponse> Register([FromBody] RegisterRequest request)
+    {
+        var result = _authService.Register(request);
+        await SignInAsync(result);
+        return result;
+    }
+
+    private async Task SignInAsync(LoginResponse result)
+    {
         var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, result.UserId.ToString()),
@@ -38,10 +52,8 @@ public class AuthController : ControllerBase
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
-        
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
 
-        return result;
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
     }
 
     [HttpGet("me")]

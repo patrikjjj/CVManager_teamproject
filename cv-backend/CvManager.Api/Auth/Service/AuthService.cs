@@ -46,6 +46,39 @@ public class AuthService
         return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
+    public LoginResponse Register(RegisterRequest request)
+    {
+        var email = request.Email ?? string.Empty;
+
+        // Case-insensitive uniqueness check mirrors the email matching used in Login.
+        var emailTaken = _dbContext.Users.Any(u => u.Email.ToLower() == email.ToLower());
+        if (emailTaken)
+        {
+            throw new BadRequestException("Email is already registered", "AUTH_EMAIL_TAKEN");
+        }
+
+        // The USER role is seeded by migration; attach the existing row rather than creating a duplicate.
+        var userRole = _dbContext.Roles.FirstOrDefault(role => role.Name == AppRoles.User)
+            ?? throw new BadRequestException("Registration is unavailable", "AUTH_ROLE_MISSING");
+
+        var user = new UserAccount
+        {
+            Email = email,
+            DisplayName = request.DisplayName ?? string.Empty
+        };
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password ?? string.Empty);
+        user.Roles.Add(userRole);
+
+        _dbContext.Users.Add(user);
+        _dbContext.SaveChanges();
+
+        // Roles in the database are the single source of truth for authorization.
+        var roles = user.Roles.Select(role => role.Name).ToList();
+        var admin = _adminAccessService.IsAdmin(user);
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
+    }
+
     private bool PasswordMatches(UserAccount user, string password)
     {
         try

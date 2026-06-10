@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
@@ -52,6 +52,9 @@ export function LoginPage() {
           {loading ? 'Logging in...' : 'Log in'}
         </Button>
       </form>
+      <p className="muted">
+        Need an account? <Link to="/register">Register</Link>
+      </p>
     </section>
   );
 }

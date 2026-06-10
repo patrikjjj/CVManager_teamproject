@@ -5,4 +5,5 @@ public record UserResponse(
     string Email,
     string DisplayName,
     bool Admin,
+    List<string> Roles,
     DateTime CreatedAt);

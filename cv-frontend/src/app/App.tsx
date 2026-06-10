@@ -9,6 +9,7 @@ import { APP_SETTINGS_CHANGED_EVENT, DEFAULT_RUNTIME_SETTINGS, getRuntimeSetting
 const navItems = [
   { to: '/', label: 'CVs', adminOnly: false },
   { to: '/upload', label: 'Upload', adminOnly: false },
+  { to: '/admin/users', label: 'Users', adminOnly: true },
   { to: '/admin/settings', label: 'Settings', adminOnly: true }
 ];
 

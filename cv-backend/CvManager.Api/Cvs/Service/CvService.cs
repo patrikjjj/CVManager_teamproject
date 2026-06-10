@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using CvManager.Admin.Service;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
@@ -15,15 +16,18 @@ public class CvService
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
     private readonly CvStorageOptions _storageOptions;
+    private readonly AppSettingsService _appSettingsService;
 
     public CvService(
         AppDbContext dbContext,
         CvMapper cvMapper,
-        CvStorageOptions storageOptions)
+        CvStorageOptions storageOptions,
+        AppSettingsService appSettingsService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
         _storageOptions = storageOptions;
+        _appSettingsService = appSettingsService;
     }
 
     public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
@@ -76,6 +80,8 @@ public class CvService
 
         var owner = _dbContext.Users.FirstOrDefault(user => user.Id == ownerUserId)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
+
+        EnsureCvLimitAllows(owner.Id);
 
         var cv = new Cv
         {
@@ -158,6 +164,7 @@ public class CvService
         }
         var owner = _dbContext.Users.FirstOrDefault(user => user.Id == c)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
+        EnsureCvLimitAllows(owner.Id);
         try
         {
             byte[] rawBytes;
@@ -297,6 +304,17 @@ public class CvService
         }
 
         return query;
+    }
+
+    private void EnsureCvLimitAllows(long ownerUserId)
+    {
+        var maxCvsPerUser = _appSettingsService.GetMaxCvsPerUser();
+        var currentCount = _dbContext.Cvs.Count(cv => cv.OwnerUserId == ownerUserId);
+
+        if (currentCount >= maxCvsPerUser)
+        {
+            throw new BadRequestException("Maximum number of CVs per user reached", "CV_LIMIT_REACHED");
+        }
     }
 
     private static string NormalizeLegacyText(string value)

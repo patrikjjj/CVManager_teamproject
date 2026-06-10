@@ -11,22 +11,22 @@ namespace CvManager.Admin.Controller;
 [Authorize(Roles = AppRoles.Admin)]
 public class AdminSettingsController : ControllerBase
 {
-    private readonly AdminSettingsService _adminSettingsService;
+    private readonly AppSettingsService _appSettingsService;
 
-    public AdminSettingsController(AdminSettingsService adminSettingsService)
+    public AdminSettingsController(AppSettingsService appSettingsService)
     {
-        _adminSettingsService = adminSettingsService;
+        _appSettingsService = appSettingsService;
     }
 
     [HttpGet]
     public List<AppSettingResponse> ListSettings()
     {
-        return _adminSettingsService.ListSettings();
+        return _appSettingsService.ListSettings();
     }
 
     [HttpPut("{key}")]
     public AppSettingResponse UpdateSetting(string key, [FromBody] AppSettingUpdateRequest request)
     {
-        return _adminSettingsService.UpdateSetting(key, request);
+        return _appSettingsService.UpdateSetting(key, request);
     }
 }

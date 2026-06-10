@@ -9,7 +9,9 @@ using CvManager.Common.Validation;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Service;
 using CvManager.Data;
+using CvManager.Users.Model;
 using CvManager.Users.Service;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -46,6 +48,7 @@ builder.Services.AddScoped<CvMapper>();
 builder.Services.AddScoped<CvService>();
 builder.Services.AddScoped<AiApplicationService>();
 builder.Services.AddScoped<AdminSettingsService>();
+builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddSingleton<IAiService, MockAiService>();
 
 builder.Services.AddControllers()

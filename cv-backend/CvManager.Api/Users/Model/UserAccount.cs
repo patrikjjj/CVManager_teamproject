@@ -8,7 +8,7 @@ public class UserAccount
 
     public string DisplayName { get; set; } = string.Empty;
 
-    public string Password { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
 
     public bool Admin { get; set; }
 

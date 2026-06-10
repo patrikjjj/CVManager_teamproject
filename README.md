@@ -80,7 +80,8 @@ http://localhost:8080
 ```
 
 On first start it applies the embedded SQL migrations (`V1__initial_schema.sql`,
-`V2__seed_data.sql`) and records them in a `schema_history` table.
+`V2__seed_data.sql`, `V3__hash_user_passwords.sql`) and records them in a
+`schema_history` table.
 
 ## Frontend
 
@@ -117,6 +118,15 @@ alice@example.com / user123
 bob@example.com / user123
 ```
 
+Demo passwords are stored as password hashes in the database. Migration
+`V3__hash_user_passwords.sql` renames the credential column to `password_hash`
+and replaces the seeded plaintext demo values with ASP.NET Core Identity
+password hashes while keeping the same login passwords shown above.
+
+If a local database contains extra users with old plaintext password values,
+those users are not migrated automatically. Reset the local database or update
+those rows manually before using them.
+
 ## Useful API Calls
 
 ```text
@@ -149,3 +159,45 @@ run again from scratch.
   backend database schema changes.
 - Do not commit real secrets or local `.env` files.
 - Keep the application runnable locally as it grows.
+
+
+# Git Workflow ja koostööreeglid
+
+## Branchid
+
+* `main` sisaldab alati töötavat koodi.
+* Uue funktsionaalsuse või vea paranduse jaoks luuakse eraldi branch kujul:
+
+  * `feature/nimi`
+  * `bugfix/nimi`
+
+## Commitid
+
+Commiti sõnumid kirjutatakse inglise keeles ja kirjeldavalt.
+
+Näited:
+
+* `feat: add login page`
+* `fix: resolve validation bug`
+* `docs: update README`
+
+## Pull Requestid
+
+* Kõik muudatused lähevad `main` branchi ainult Pull Requesti kaudu.
+* PR peab sisaldama lühikirjeldust tehtud muudatustest.
+* Enne merge'i peab vähemalt üks tiimiliige tegema code review.
+
+## Code Review
+
+Review käigus kontrollitakse:
+
+* koodi loetavust
+* funktsionaalsust
+* stiilijuhendi järgimist
+* võimalikke vigu
+
+## Merge
+
+* Kasutame "Squash and Merge" meetodit.
+* Otse `main` branchi pushimine ei ole lubatud.
+* Konfliktide lahendamise eest vastutab PR autor.

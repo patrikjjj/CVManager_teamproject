@@ -22,10 +22,11 @@ public class AiApplicationService
         _dbContext = dbContext;
     }
 
-    public AiSuggestionResponse ImproveSummary(long cvId)
+    public AiSuggestionResponse ImproveSummary(long cvId, long requesterUserId, bool requesterIsAdmin)
     {
-        var cv = _cvService.FindCv(cvId);
-        var source = _cvService.ReadUploadedHtml(cv);
+        var cvResponse = _cvService.GetCv(cvId, requesterUserId, requesterIsAdmin);
+        var cv = _cvService.FindCv(cvResponse.Id);
+        var source = _cvService.GetUploadedHtml(cvId, requesterUserId, requesterIsAdmin);
         var suggestedText = _aiService.Suggest(AiActionType.IMPROVE_SUMMARY, source);
 
         var suggestion = new AiSuggestion
@@ -43,9 +44,9 @@ public class AiApplicationService
         return ToResponse(suggestion);
     }
 
-    public List<AiSuggestionResponse> ListSuggestions(long cvId)
+    public List<AiSuggestionResponse> ListSuggestions(long cvId, long requesterUserId, bool requesterIsAdmin)
     {
-        _cvService.FindCv(cvId);
+        _cvService.GetCv(cvId, requesterUserId, requesterIsAdmin);
 
         return _dbContext.AiSuggestions.AsNoTracking()
             .Where(suggestion => suggestion.CvId == cvId)

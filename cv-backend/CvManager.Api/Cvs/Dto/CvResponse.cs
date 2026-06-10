@@ -6,5 +6,6 @@ public record CvResponse(
     string OwnerEmail,
     string Title,
     string UploadedHtmlFilePath,
+    bool IsArchived,
     DateTime CreatedAt,
     DateTime UpdatedAt);

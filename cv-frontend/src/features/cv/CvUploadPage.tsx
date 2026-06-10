@@ -4,11 +4,12 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
+import { getCurrentUser } from '../auth/authStore';
 import { uploadCv } from './cvApi';
 
 export function CvUploadPage() {
   const navigate = useNavigate();
-  const [ownerUserId, setOwnerUserId] = useState('2');
+  const currentUser = getCurrentUser();
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
@@ -20,9 +21,13 @@ export function CvUploadPage() {
       setError('Choose an HTML file first.');
       return;
     }
+    if (!currentUser) {
+      setError('Log in before uploading a CV.');
+      return;
+    }
 
     const data = new FormData();
-    data.append('ownerUserId', ownerUserId);
+    data.append('ownerUserId', String(currentUser.userId));
     data.append('title', title);
     data.append('file', file);
 
@@ -40,15 +45,8 @@ export function CvUploadPage() {
 
   return (
     <section className="page-section narrow">
-      <PageHeader title="Upload CV" description="Upload an HTML CV file to the AS-IS backend." />
+      <PageHeader title="Upload CV" description={currentUser ? `Owner: ${currentUser.email}` : 'Log in to upload a CV.'} />
       <form className="form-stack" onSubmit={handleSubmit}>
-        <FormField label="Owner user id" htmlFor="ownerUserId">
-          <TextInput
-            id="ownerUserId"
-            value={ownerUserId}
-            onChange={(event) => setOwnerUserId(event.target.value)}
-          />
-        </FormField>
         <FormField label="Title" htmlFor="title">
           <TextInput id="title" value={title} onChange={(event) => setTitle(event.target.value)} />
         </FormField>

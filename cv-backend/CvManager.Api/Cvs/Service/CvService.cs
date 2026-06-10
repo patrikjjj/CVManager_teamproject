@@ -29,50 +29,55 @@ public class CvService
         _currentUserService = currentUserService;
     }
 
-    public List<CvResponse> ListCvs()
+    public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
     {
-        var currentUser = _currentUserService.GetRequiredUser();
-        var cvs = AccessibleCvs(currentUser)
+        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+        var query = FilterCvs(scopedOwnerUserId, archived);
+
+        var cvs = query
             .OrderByDescending(cv => cv.UpdatedAt)
             .ToList();
         return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
-    public CvResponse GetCv(long id)
+    public CvResponse GetCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
-        return _cvMapper.ToResponse(FindCv(id));
+        return _cvMapper.ToResponse(FindAccessibleCv(id, requesterUserId, requesterIsAdmin));
     }
 
-    public List<CvResponse> SearchCvs(string? q)
+    public List<CvResponse> SearchCvs(
+        string? q,
+        long requesterUserId,
+        bool requesterIsAdmin,
+        long? ownerUserId,
+        bool archived)
     {
+        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+
         if (string.IsNullOrWhiteSpace(q))
         {
-            return ListCvs();
+            return ListCvs(requesterUserId, requesterIsAdmin, scopedOwnerUserId, archived);
         }
 
-        var currentUser = _currentUserService.GetRequiredUser();
-        var query = q.Trim().ToLower();
-
-        var cvs = AccessibleCvs(currentUser)
-            .Where(cv => cv.Title.ToLower().Contains(query)
-                || cv.Owner.Email.ToLower().Contains(query)
-                || cv.UploadedHtmlFilePath.ToLower().Contains(query))
+        var term = q.Trim().ToLower();
+        var cvs = FilterCvs(scopedOwnerUserId, archived)
+            .Where(cv => cv.Title.ToLower().Contains(term)
+                || cv.Owner.Email.ToLower().Contains(term)
+                || cv.Owner.DisplayName.ToLower().Contains(term)
+                || cv.UploadedHtmlFilePath.ToLower().Contains(term))
             .OrderByDescending(cv => cv.UpdatedAt)
             .ToList();
+
         return cvs.Select(_cvMapper.ToResponse).ToList();
     }
 
-    public CvResponse CreateCv(CvCreateRequest request)
+    public CvResponse CreateCv(CvCreateRequest request, long requesterUserId, bool requesterIsAdmin)
     {
-        var currentUser = _currentUserService.GetRequiredUser();
-        if (request.OwnerUserId == null)
-        {
-            throw new BadRequestException("Owner user is required", "OWNER_REQUIRED");
-        }
+        var ownerUserId = requesterIsAdmin
+            ? request.OwnerUserId ?? requesterUserId
+            : requesterUserId;
 
-        EnsureOwnerAllowed(currentUser, request.OwnerUserId.Value);
-
-        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == request.OwnerUserId.Value)
+        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == ownerUserId)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
 
         var cv = new Cv
@@ -88,24 +93,50 @@ public class CvService
         return _cvMapper.ToResponse(cv);
     }
 
-    public CvResponse UpdateCv(long id, CvUpdateRequest request)
+    public CvResponse UpdateCv(long id, CvUpdateRequest request, long requesterUserId, bool requesterIsAdmin)
     {
-        var cv = FindCv(id);
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
         cv.Title = request.Title!;
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
     }
 
-    public CvResponse UploadHtmlCv(long? ownerUserId, string? submittedTitle, IFormFile? file)
+    public CvResponse ArchiveCv(long id, long requesterUserId, bool requesterIsAdmin)
+    {
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        cv.IsArchived = true;
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
+    }
+
+    public CvResponse RestoreCv(long id, long requesterUserId, bool requesterIsAdmin)
+    {
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        cv.IsArchived = false;
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
+    }
+
+    public void DeleteCv(long id, long requesterUserId, bool requesterIsAdmin)
+    {
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        var suggestions = _dbContext.AiSuggestions.Where(suggestion => suggestion.CvId == id);
+        _dbContext.AiSuggestions.RemoveRange(suggestions);
+        _dbContext.Cvs.Remove(cv);
+        _dbContext.SaveChanges();
+    }
+
+    public CvResponse UploadHtmlCv(
+        long? ownerUserId,
+        string? submittedTitle,
+        IFormFile? file,
+        long requesterUserId,
+        bool requesterIsAdmin)
     {
         var currentUser = _currentUserService.GetRequiredUser();
         var a = submittedTitle;
         var b = file;
-        var c = ownerUserId;
-        if (c == null)
-        {
-            throw new BadRequestException("Owner user is required", "OWNER_REQUIRED");
-        }
+        var c = requesterIsAdmin ? ownerUserId ?? requesterUserId : requesterUserId;
         if (b == null || b.Length == 0)
         {
             throw new BadRequestException("HTML file is required", "CV_FILE_REQUIRED");
@@ -129,8 +160,7 @@ public class CvService
         {
             throw new BadRequestException("Only HTML files are accepted", "CV_FILE_TYPE");
         }
-        EnsureOwnerAllowed(currentUser, c.Value);
-        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == c.Value)
+        var owner = _dbContext.Users.FirstOrDefault(user => user.Id == c)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
         try
         {
@@ -180,7 +210,7 @@ public class CvService
                 .Replace("T", "-");
             var dir = _storageOptions.UploadDir;
             Directory.CreateDirectory(dir);
-            var target = Path.Combine(dir, c.Value + "-" + stamp + "-" + cleaned);
+            var target = Path.Combine(dir, c + "-" + stamp + "-" + cleaned);
             File.WriteAllText(target, html, new UTF8Encoding(false));
             var cv = new Cv
             {
@@ -199,21 +229,10 @@ public class CvService
         }
     }
 
-    public string GetUploadedHtml(long id)
+    public string GetUploadedHtml(long id, long requesterUserId, bool requesterIsAdmin)
     {
-        return ReadUploadedHtml(FindCv(id));
-    }
-
-    // Reads the stored HTML for an already-resolved (and authorized) CV,
-    // avoiding a second ownership lookup when the caller already holds the entity.
-    public string ReadUploadedHtml(Cv cv)
-    {
-        if (!IsWithinUploadDir(cv.UploadedHtmlFilePath))
-        {
-            // The stored path escapes the configured upload directory; treat it as
-            // missing rather than reading an arbitrary file from the host.
-            throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
-        }
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        var path = cv.UploadedHtmlFilePath;
         try
         {
             return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);
@@ -251,28 +270,32 @@ public class CvService
 
     public Cv FindCv(long id)
     {
-        var currentUser = _currentUserService.GetRequiredUser();
-        return AccessibleCvs(currentUser).FirstOrDefault(cv => cv.Id == id)
+        return _dbContext.Cvs.Include(cv => cv.Owner).FirstOrDefault(cv => cv.Id == id)
             ?? throw new NotFoundException("CV not found", "CV_NOT_FOUND");
     }
 
-    private IQueryable<Cv> AccessibleCvs(CurrentUser currentUser)
+    private Cv FindAccessibleCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
-        var query = _dbContext.Cvs.Include(cv => cv.Owner);
-        if (currentUser.Admin)
+        var cv = FindCv(id);
+        if (!requesterIsAdmin && cv.OwnerUserId != requesterUserId)
         {
-            return query;
+            throw new NotFoundException("CV not found", "CV_NOT_FOUND");
         }
 
-        return query.Where(cv => cv.OwnerUserId == currentUser.Id);
+        return cv;
     }
 
-    private static void EnsureOwnerAllowed(CurrentUser currentUser, long ownerUserId)
+    private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)
     {
-        if (!currentUser.Admin && ownerUserId != currentUser.Id)
+        var query = _dbContext.Cvs.Include(cv => cv.Owner)
+            .Where(cv => cv.IsArchived == archived);
+
+        if (ownerUserId.HasValue)
         {
-            throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
+            query = query.Where(cv => cv.OwnerUserId == ownerUserId.Value);
         }
+
+        return query;
     }
 
     private static string NormalizeLegacyText(string value)

@@ -13,6 +13,7 @@ public class CvMapper
             cv.Owner.Email,
             cv.Title,
             cv.UploadedHtmlFilePath,
+            cv.IsArchived,
             cv.CreatedAt,
             cv.UpdatedAt);
     }

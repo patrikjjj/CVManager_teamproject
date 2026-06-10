@@ -4,7 +4,7 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
 import { AiActionPanel } from '../ai/AiActionPanel';
-import { Cv, getCv, getCvHtml, getCvHtmlUrl } from './cvApi';
+import { Cv, getCv, getCvHtml } from './cvApi';
 
 export function CvDetailPage() {
   const { id } = useParams();
@@ -33,6 +33,13 @@ export function CvDetailPage() {
     return <LoadingState />;
   }
 
+  function openRawHtml() {
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <section className="page-section">
       <PageHeader title={cv.title} description={`Owner: ${cv.ownerEmail}`} />
@@ -41,9 +48,9 @@ export function CvDetailPage() {
         <div className="panel">
           <div className="panel-header">
             <h3>Uploaded HTML Content</h3>
-            <a className="button secondary" href={getCvHtmlUrl(cv.id)} target="_blank" rel="noreferrer">
+            <button className="button secondary" type="button" onClick={openRawHtml}>
               Open raw HTML
-            </a>
+            </button>
           </div>
           <div className="html-render" dangerouslySetInnerHTML={{ __html: html }} />
         </div>

@@ -1,4 +1,3 @@
-using CvManager.Admin.Service;
 using CvManager.Auth.Dto;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
@@ -12,16 +11,16 @@ namespace CvManager.Auth.Service;
 public class AuthService
 {
     private readonly AppDbContext _dbContext;
-    private readonly AdminOptions _adminOptions;
+    private readonly AdminAccessService _adminAccessService;
     private readonly IPasswordHasher<UserAccount> _passwordHasher;
 
     public AuthService(
         AppDbContext dbContext,
-        AdminOptions adminOptions,
+        AdminAccessService adminAccessService,
         IPasswordHasher<UserAccount> passwordHasher)
     {
         _dbContext = dbContext;
-        _adminOptions = adminOptions;
+        _adminAccessService = adminAccessService;
         _passwordHasher = passwordHasher;
     }
 
@@ -39,14 +38,8 @@ public class AuthService
             throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
         }
 
-        var admin = user.Admin || string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
-        var roles = user.Roles.Select(role => role.Name).ToList();
-        if (admin && !roles.Contains(AppRoles.Admin))
-        {
-            roles.Add(AppRoles.Admin);
-        }
-
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
+        var admin = _adminAccessService.IsAdmin(user);
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin);
     }
 
     private bool PasswordMatches(UserAccount user, string password)

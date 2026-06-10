@@ -4,6 +4,7 @@ using CvManager.Admin.Service;
 using CvManager.Ai.Service;
 using CvManager.Auth.Service;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Security;
 using CvManager.Common.Validation;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Service;
@@ -41,8 +42,11 @@ builder.Services.AddScoped<CvMapper>();
 builder.Services.AddScoped<CvService>();
 builder.Services.AddScoped<AiApplicationService>();
 builder.Services.AddScoped<AdminSettingsService>();
+builder.Services.AddScoped<AdminAccessService>();
+builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddSingleton<IAiService, MockAiService>();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

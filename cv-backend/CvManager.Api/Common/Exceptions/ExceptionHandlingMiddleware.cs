@@ -28,6 +28,11 @@ public class ExceptionHandlingMiddleware
             await WriteAsync(context, StatusCodes.Status400BadRequest,
                 ErrorResponse.Of(exception.Message, exception.Code, Array.Empty<string>()));
         }
+        catch (UnauthorizedRequestException exception)
+        {
+            await WriteAsync(context, StatusCodes.Status401Unauthorized,
+                ErrorResponse.Of(exception.Message, exception.Code, Array.Empty<string>()));
+        }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Unhandled exception");

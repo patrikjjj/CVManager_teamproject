@@ -25,7 +25,7 @@ public class AiApplicationService
     public AiSuggestionResponse ImproveSummary(long cvId)
     {
         var cv = _cvService.FindCv(cvId);
-        var source = _cvService.GetUploadedHtml(cvId);
+        var source = _cvService.ReadUploadedHtml(cv);
         var suggestedText = _aiService.Suggest(AiActionType.IMPROVE_SUMMARY, source);
 
         var suggestion = new AiSuggestion
@@ -45,6 +45,8 @@ public class AiApplicationService
 
     public List<AiSuggestionResponse> ListSuggestions(long cvId)
     {
+        _cvService.FindCv(cvId);
+
         return _dbContext.AiSuggestions.AsNoTracking()
             .Where(suggestion => suggestion.CvId == cvId)
             .OrderByDescending(suggestion => suggestion.CreatedAt)

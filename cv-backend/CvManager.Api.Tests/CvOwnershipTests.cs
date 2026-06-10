@@ -1,4 +1,4 @@
-using CvManager.Admin.Service;
+using System.Security.Claims;
 using CvManager.Ai.Model;
 using CvManager.Ai.Service;
 using CvManager.Common.Exceptions;
@@ -20,7 +20,7 @@ public class CvOwnershipTests
     [Fact]
     public void AliceCanListViewAndUpdateOwnCv()
     {
-        var harness = CreateHarness("Bearer demo-token-2");
+        var harness = CreateHarness(2);
 
         var cvs = harness.CvService.ListCvs();
         var cv = harness.CvService.GetCv(1);
@@ -35,7 +35,7 @@ public class CvOwnershipTests
     [Fact]
     public void AliceCannotAccessBobsCvByDirectId()
     {
-        var harness = CreateHarness("Bearer demo-token-2");
+        var harness = CreateHarness(2);
 
         var exception = Assert.Throws<NotFoundException>(() => harness.CvService.GetCv(2));
 
@@ -45,7 +45,7 @@ public class CvOwnershipTests
     [Fact]
     public void AliceSearchResultsExcludeBobsCv()
     {
-        var harness = CreateHarness("Bearer demo-token-2");
+        var harness = CreateHarness(2);
 
         var cvs = harness.CvService.SearchCvs("Bob");
 
@@ -55,7 +55,7 @@ public class CvOwnershipTests
     [Fact]
     public void AliceCannotCreateCvForBob()
     {
-        var harness = CreateHarness("Bearer demo-token-2");
+        var harness = CreateHarness(2);
         var request = new CvCreateRequest(3, "Forged CV", harness.BobFile);
 
         var exception = Assert.Throws<NotFoundException>(() => harness.CvService.CreateCv(request));
@@ -66,7 +66,7 @@ public class CvOwnershipTests
     [Fact]
     public void AdminCanManageAllCvs()
     {
-        var harness = CreateHarness("Bearer demo-token-1");
+        var harness = CreateHarness(1, admin: true);
 
         var cvs = harness.CvService.ListCvs();
         var bobCv = harness.CvService.GetCv(2);
@@ -82,7 +82,7 @@ public class CvOwnershipTests
     [Fact]
     public void ReadingCvWhosePathEscapesUploadDirIsRejected()
     {
-        var harness = CreateHarness("Bearer demo-token-1");
+        var harness = CreateHarness(1, admin: true);
         var outsideFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-secret.html");
         File.WriteAllText(outsideFile, "<html><body>host secret</body></html>");
         try
@@ -104,13 +104,13 @@ public class CvOwnershipTests
     [Fact]
     public void AiActionsRequireCvAccessAndAllowAdmin()
     {
-        var aliceHarness = CreateHarness("Bearer demo-token-2");
+        var aliceHarness = CreateHarness(2);
 
         var exception = Assert.Throws<NotFoundException>(() => aliceHarness.AiService.ListSuggestions(2));
 
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
-        var adminHarness = CreateHarness("Bearer demo-token-1");
+        var adminHarness = CreateHarness(1, admin: true);
         var suggestions = adminHarness.AiService.ListSuggestions(2);
         var created = adminHarness.AiService.ImproveSummary(2);
 
@@ -119,21 +119,17 @@ public class CvOwnershipTests
         Assert.Equal(2, created.CvId);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("Bearer wrong-token")]
-    [InlineData("Bearer demo-token-not-a-number")]
-    public void MissingOrInvalidTokenReturnsUnauthorized(string? authorization)
+    [Fact]
+    public void UnauthenticatedRequestIsRejected()
     {
-        var harness = CreateHarness(authorization);
+        var harness = CreateHarness(null);
 
         var exception = Assert.Throws<UnauthorizedRequestException>(() => harness.CvService.ListCvs());
 
         Assert.Equal("AUTH_REQUIRED", exception.Code);
     }
 
-    private static TestHarness CreateHarness(string? authorization)
+    private static TestHarness CreateHarness(long? userId, bool admin = false)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -148,17 +144,22 @@ public class CvOwnershipTests
 
         Seed(dbContext, aliceFile, bobFile);
 
+        // Mirror the authenticated cookie principal produced by AuthController.Login.
         var httpContext = new DefaultHttpContext();
-        if (!string.IsNullOrEmpty(authorization))
+        if (userId.HasValue)
         {
-            httpContext.Request.Headers.Authorization = authorization;
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, userId.Value.ToString()),
+                new(ClaimTypes.Email, $"user-{userId.Value}@example.com"),
+                new(ClaimTypes.Name, $"User {userId.Value}"),
+                new("admin", admin ? "true" : "false")
+            };
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestCookie"));
         }
 
         var currentUserService = new CurrentUserService(
-            new HttpContextAccessor { HttpContext = httpContext },
-            dbContext,
-            new AsIsSecurityOptions(),
-            new AdminAccessService(new AdminOptions { Email = "admin@example.com" }));
+            new HttpContextAccessor { HttpContext = httpContext });
 
         var cvService = new CvService(
             dbContext,

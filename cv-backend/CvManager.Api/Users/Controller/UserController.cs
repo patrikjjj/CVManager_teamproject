@@ -1,11 +1,13 @@
 using CvManager.Users.Dto;
 using CvManager.Users.Service;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CvManager.Users.Controller;
 
 [ApiController]
 [Route("api/users")]
+[Authorize]
 public class UserController : ControllerBase
 {
     private readonly UserService _userService;

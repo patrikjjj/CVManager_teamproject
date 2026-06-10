@@ -1,11 +1,13 @@
 using CvManager.Admin.Dto;
 using CvManager.Admin.Service;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CvManager.Admin.Controller;
 
 [ApiController]
 [Route("api/admin/settings")]
+[Authorize(Policy = "AdminOnly")]
 public class AdminSettingsController : ControllerBase
 {
     private readonly AdminSettingsService _adminSettingsService;

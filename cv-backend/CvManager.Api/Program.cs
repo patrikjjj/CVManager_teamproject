@@ -11,6 +11,7 @@ using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
 using CvManager.Users.Service;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,11 +29,9 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .UseLazyLoadingProxies()
     .UseNpgsql(connectionString));
 
-// Configuration blocks bound from the App settings (app.as-is / app.admin / app.cv).
-builder.Services.Configure<AsIsSecurityOptions>(builder.Configuration.GetSection(AsIsSecurityOptions.SectionName));
+// Configuration blocks bound from the App settings (app.admin / app.cv).
 builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminOptions.SectionName));
 builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(CvStorageOptions.SectionName));
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AsIsSecurityOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
 
@@ -48,6 +47,28 @@ builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddSingleton<IAiService, MockAiService>();
 builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "cv-manager-session";
+        options.Cookie.HttpOnly = true;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly", policy => policy.RequireClaim("admin", "true"));
+});
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -75,6 +96,7 @@ builder.Services.AddCors(options =>
         .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
         .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
         .AllowAnyHeader()
+        .AllowCredentials()
         .WithExposedHeaders("Content-Type"));
 });
 
@@ -90,6 +112,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

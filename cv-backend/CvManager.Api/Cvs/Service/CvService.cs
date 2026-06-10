@@ -133,6 +133,54 @@ public class CvService
         return _cvMapper.ToResponse(cv);
     }
 
+    public CvResponse UpdateSummarySection(long id, SummarySectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            Summary = request.Summary
+        });
+    }
+
+    public CvResponse UpdateEducationSection(long id, EducationSectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            Education = request.Education ?? new List<EducationEntry>()
+        });
+    }
+
+    public CvResponse UpdateWorkExperienceSection(long id, WorkExperienceSectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            WorkExperience = request.WorkExperience ?? new List<WorkEntry>()
+        });
+    }
+
+    public CvResponse UpdateSkillsSection(long id, SkillsSectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            Skills = request.Skills ?? new List<SkillEntry>()
+        });
+    }
+
+    public CvResponse UpdateLanguagesSection(long id, LanguagesSectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            Languages = request.Languages ?? new List<LanguageEntry>()
+        });
+    }
+
+    public CvResponse UpdateLinksSection(long id, LinksSectionRequest request, long requesterUserId, bool requesterIsAdmin)
+    {
+        return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
+        {
+            Links = request.Links ?? new List<LinkEntry>()
+        });
+    }
+
     public CvResponse ArchiveCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
@@ -226,6 +274,19 @@ public class CvService
     private static int CalculateTotalPages(long totalItems, int size)
     {
         return totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)size);
+    }
+
+    private CvResponse UpdateCvSection(
+        long id,
+        long requesterUserId,
+        bool requesterIsAdmin,
+        Func<CvContent, CvContent> replaceSection)
+    {
+        var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
+        var content = _cvMapper.DeserializeContent(cv.Content);
+        cv.Content = _cvMapper.SerializeContent(replaceSection(content));
+        _dbContext.SaveChanges();
+        return _cvMapper.ToResponse(cv);
     }
 
     private void EnsureCvLimitAllows(long ownerUserId)

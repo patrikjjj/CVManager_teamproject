@@ -321,6 +321,166 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void UpdateSummarySectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateSummarySection(
+            1,
+            new SummarySectionRequest("Updated summary"),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Updated summary", updated.Content?.Summary);
+        Assert.Equal("University", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("C#", updated.Content?.Skills?.Single().Name);
+    }
+
+    [Fact]
+    public void UpdateEducationSectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateEducationSection(
+            1,
+            new EducationSectionRequest(new List<EducationEntry>
+            {
+                new("New School", "MSc", "Software Engineering", 2022, 2024)
+            }),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Original summary", updated.Content?.Summary);
+        Assert.Equal("New School", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("C#", updated.Content?.Skills?.Single().Name);
+    }
+
+    [Fact]
+    public void UpdateWorkExperienceSectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateWorkExperienceSection(
+            1,
+            new WorkExperienceSectionRequest(new List<WorkEntry>
+            {
+                new("Acme", "Lead Developer", "2024", null, "Led delivery")
+            }),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Original summary", updated.Content?.Summary);
+        Assert.Equal("University", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Lead Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("C#", updated.Content?.Skills?.Single().Name);
+    }
+
+    [Fact]
+    public void UpdateSkillsSectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateSkillsSection(
+            1,
+            new SkillsSectionRequest(new List<SkillEntry>
+            {
+                new("TypeScript", "Intermediate")
+            }),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Original summary", updated.Content?.Summary);
+        Assert.Equal("University", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("TypeScript", updated.Content?.Skills?.Single().Name);
+    }
+
+    [Fact]
+    public void UpdateLanguagesSectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateLanguagesSection(
+            1,
+            new LanguagesSectionRequest(new List<LanguageEntry>
+            {
+                new("Estonian", "Native")
+            }),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Original summary", updated.Content?.Summary);
+        Assert.Equal("University", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("C#", updated.Content?.Skills?.Single().Name);
+        Assert.Equal("Estonian", updated.Content?.Languages?.Single().Name);
+        Assert.Equal("Portfolio", updated.Content?.Links?.Single().Label);
+    }
+
+    [Fact]
+    public void UpdateLinksSectionPreservesOtherSections()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var updated = harness.CvService.UpdateLinksSection(
+            1,
+            new LinksSectionRequest(new List<LinkEntry>
+            {
+                new("GitHub", "https://github.com/alice")
+            }),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Original summary", updated.Content?.Summary);
+        Assert.Equal("University", updated.Content?.Education?.Single().Institution);
+        Assert.Equal("Developer", updated.Content?.WorkExperience?.Single().Title);
+        Assert.Equal("C#", updated.Content?.Skills?.Single().Name);
+        Assert.Equal("English", updated.Content?.Languages?.Single().Name);
+        Assert.Equal("GitHub", updated.Content?.Links?.Single().Label);
+    }
+
+    [Fact]
+    public void NonOwnerCannotUpdateCvSection()
+    {
+        var harness = CreateHarness();
+
+        var exception = Assert.Throws<NotFoundException>(
+            () => harness.CvService.UpdateSummarySection(
+                2,
+                new SummarySectionRequest("Hidden update"),
+                AliceId,
+                requesterIsAdmin: false));
+
+        Assert.Equal("CV_NOT_FOUND", exception.Code);
+    }
+
+    [Fact]
+    public void AdminCanUpdateCvSectionForAnyUser()
+    {
+        var harness = CreateHarness();
+
+        var updated = harness.CvService.UpdateSkillsSection(
+            2,
+            new SkillsSectionRequest(new List<SkillEntry>
+            {
+                new("SQL", "Advanced")
+            }),
+            AdminId,
+            requesterIsAdmin: true);
+
+        Assert.Equal(BobId, updated.OwnerUserId);
+        Assert.Equal("SQL", updated.Content?.Skills?.Single().Name);
+    }
+
+    [Fact]
     public void AiActionsRequireCvAccessAndAllowAdmin()
     {
         var harness = CreateHarness();
@@ -454,6 +614,33 @@ public class CvOwnershipTests
             CreatedAt = now
         });
         dbContext.SaveChanges();
+    }
+
+    private static CvContent FullContent()
+    {
+        return new CvContent(
+            new PersonalDetails("Alice Smith", "alice@example.com", "555-0100", "Tallinn"),
+            "Original summary",
+            new List<EducationEntry>
+            {
+                new("University", "BSc", "Computer Science", 2018, 2021)
+            },
+            new List<WorkEntry>
+            {
+                new("Net Group", "Developer", "2021", "2024", "Built applications")
+            },
+            new List<SkillEntry>
+            {
+                new("C#", "Advanced")
+            },
+            new List<LanguageEntry>
+            {
+                new("English", "Fluent")
+            },
+            new List<LinkEntry>
+            {
+                new("Portfolio", "https://example.com")
+            });
     }
 
     private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, string path, DateTime updatedAt)

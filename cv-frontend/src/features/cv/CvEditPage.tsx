@@ -5,9 +5,11 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
+import { improveSummary } from '../ai/aiApi';
 import {
-  CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent
+  Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
+  createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
+  updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 
 function emptyContent(): CvContent {
@@ -26,6 +28,17 @@ function update<T>(setter: React.Dispatch<React.SetStateAction<T[]>>, i: number,
   setter(prev => prev.map((entry, idx) => idx === i ? { ...entry, ...patch } : entry));
 }
 
+type EditableSection = 'summary' | 'education' | 'workExperience' | 'skills' | 'languages' | 'links';
+
+const sectionLabels: Record<EditableSection, string> = {
+  summary: 'Summary',
+  education: 'Education',
+  workExperience: 'Work Experience',
+  skills: 'Skills',
+  languages: 'Languages',
+  links: 'Links'
+};
+
 export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -35,6 +48,11 @@ export function CvEditPage() {
   const [content, setContent] = useState<CvContent>(emptyContent());
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
+  const [sectionErrors, setSectionErrors] = useState<Partial<Record<EditableSection, string>>>({});
+  const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
+  const [summaryAiRunning, setSummaryAiRunning] = useState(false);
+  const [summaryAiNotice, setSummaryAiNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -71,6 +89,71 @@ export function CvEditPage() {
   const links = content.links ?? [];
   const setLinks = (fn: React.SetStateAction<LinkEntry[]>) =>
     setContent(c => ({ ...c, links: typeof fn === 'function' ? fn(c.links ?? []) : fn }));
+
+  function updateContentFromResponse(cv: Cv) {
+    setContent({ ...emptyContent(), ...cv.content });
+  }
+
+  async function handleSaveSection(section: EditableSection) {
+    if (!isEdit || !id) return;
+
+    setSavingSection(section);
+    setSectionErrors(current => ({ ...current, [section]: '' }));
+    setSectionNotices(current => ({ ...current, [section]: '' }));
+    try {
+      let updated: Cv;
+      if (section === 'summary') {
+        updated = await updateSummarySection(id, content.summary ?? '');
+      } else if (section === 'education') {
+        updated = await updateEducationSection(id, edu);
+      } else if (section === 'workExperience') {
+        updated = await updateWorkExperienceSection(id, work);
+      } else if (section === 'skills') {
+        updated = await updateSkillsSection(id, skills);
+      } else if (section === 'languages') {
+        updated = await updateLanguagesSection(id, langs);
+      } else {
+        updated = await updateLinksSection(id, links);
+      }
+
+      updateContentFromResponse(updated);
+      setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} saved.` }));
+    } catch (ex) {
+      setSectionErrors(current => ({
+        ...current,
+        [section]: ex instanceof Error ? ex.message : `${sectionLabels[section]} save failed`
+      }));
+    } finally {
+      setSavingSection('');
+    }
+  }
+
+  async function handleImproveSummary() {
+    if (!isEdit || !id) return;
+
+    setSummaryAiRunning(true);
+    setSummaryAiNotice('');
+    setSectionErrors(current => ({ ...current, summary: '' }));
+    try {
+      await improveSummary(Number(id));
+      setSummaryAiNotice('Summary improvement suggestion created.');
+    } catch (ex) {
+      setSectionErrors(current => ({
+        ...current,
+        summary: ex instanceof Error ? ex.message : 'Improve summary failed'
+      }));
+    } finally {
+      setSummaryAiRunning(false);
+    }
+  }
+
+  function handleWorkDescriptionImproveSummary() {
+    setSectionErrors(current => ({ ...current, workExperience: '' }));
+    setSectionNotices(current => ({
+      ...current,
+      workExperience: 'Work experience description improvement is not implemented yet.'
+    }));
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -117,19 +200,54 @@ export function CvEditPage() {
           <TextInput id="pd-location" value={pd.location ?? ''} onChange={e => setPd({ location: e.target.value })} />
         </FormField>
 
-        <h3>Summary</h3>
+        <div className="panel-header">
+          <h3>Summary</h3>
+          {isEdit ? (
+            <div className="section-actions">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleImproveSummary}
+                disabled={summaryAiRunning}
+              >
+                {summaryAiRunning ? 'Improving...' : 'Improve summary'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => handleSaveSection('summary')}
+                disabled={savingSection === 'summary'}
+              >
+                {savingSection === 'summary' ? 'Saving...' : 'Save Summary'}
+              </Button>
+            </div>
+          ) : null}
+        </div>
         <textarea
           className="text-input"
           rows={4}
           value={content.summary ?? ''}
           onChange={e => setContent(c => ({ ...c, summary: e.target.value }))}
         />
+        {sectionErrors.summary ? <ErrorMessage message={sectionErrors.summary} /> : null}
+        {sectionNotices.summary ? <p className="notice-message">{sectionNotices.summary}</p> : null}
+        {summaryAiNotice ? <p className="notice-message">{summaryAiNotice}</p> : null}
 
         <SectionList
           title="Education"
           items={edu}
           onAdd={() => setEdu(prev => [...prev, {}])}
           onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
+          headerActions={isEdit ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleSaveSection('education')}
+              disabled={savingSection === 'education'}
+            >
+              {savingSection === 'education' ? 'Saving...' : 'Save Education'}
+            </Button>
+          ) : null}
           renderItem={(entry, i) => (
             <>
               <TextInput placeholder="Institution" value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} />
@@ -140,12 +258,24 @@ export function CvEditPage() {
             </>
           )}
         />
+        {sectionErrors.education ? <ErrorMessage message={sectionErrors.education} /> : null}
+        {sectionNotices.education ? <p className="notice-message">{sectionNotices.education}</p> : null}
 
         <SectionList
           title="Work Experience"
           items={work}
           onAdd={() => setWork(prev => [...prev, {}])}
           onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
+          headerActions={isEdit ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleSaveSection('workExperience')}
+              disabled={savingSection === 'workExperience'}
+            >
+              {savingSection === 'workExperience' ? 'Saving...' : 'Save Work Experience'}
+            </Button>
+          ) : null}
           renderItem={(entry, i) => (
             <>
               <TextInput placeholder="Employer" value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} />
@@ -153,15 +283,32 @@ export function CvEditPage() {
               <TextInput placeholder="Start date" value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} />
               <TextInput placeholder="End date" value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} />
               <textarea className="text-input" placeholder="Description" rows={2} value={entry.description ?? ''} onChange={e => update(setWork, i, { description: e.target.value })} />
+              {isEdit ? (
+                <Button type="button" variant="secondary" onClick={handleWorkDescriptionImproveSummary}>
+                  Improve summary
+                </Button>
+              ) : null}
             </>
           )}
         />
+        {sectionErrors.workExperience ? <ErrorMessage message={sectionErrors.workExperience} /> : null}
+        {sectionNotices.workExperience ? <p className="notice-message">{sectionNotices.workExperience}</p> : null}
 
         <SectionList
           title="Skills"
           items={skills}
           onAdd={() => setSkills(prev => [...prev, {}])}
           onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
+          headerActions={isEdit ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleSaveSection('skills')}
+              disabled={savingSection === 'skills'}
+            >
+              {savingSection === 'skills' ? 'Saving...' : 'Save Skills'}
+            </Button>
+          ) : null}
           renderItem={(entry, i) => (
             <>
               <TextInput placeholder="Skill" value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} />
@@ -169,12 +316,24 @@ export function CvEditPage() {
             </>
           )}
         />
+        {sectionErrors.skills ? <ErrorMessage message={sectionErrors.skills} /> : null}
+        {sectionNotices.skills ? <p className="notice-message">{sectionNotices.skills}</p> : null}
 
         <SectionList
           title="Languages"
           items={langs}
           onAdd={() => setLangs(prev => [...prev, {}])}
           onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
+          headerActions={isEdit ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleSaveSection('languages')}
+              disabled={savingSection === 'languages'}
+            >
+              {savingSection === 'languages' ? 'Saving...' : 'Save Languages'}
+            </Button>
+          ) : null}
           renderItem={(entry, i) => (
             <>
               <TextInput placeholder="Language" value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} />
@@ -182,12 +341,24 @@ export function CvEditPage() {
             </>
           )}
         />
+        {sectionErrors.languages ? <ErrorMessage message={sectionErrors.languages} /> : null}
+        {sectionNotices.languages ? <p className="notice-message">{sectionNotices.languages}</p> : null}
 
         <SectionList
           title="Links"
           items={links}
           onAdd={() => setLinks(prev => [...prev, {}])}
           onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
+          headerActions={isEdit ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleSaveSection('links')}
+              disabled={savingSection === 'links'}
+            >
+              {savingSection === 'links' ? 'Saving...' : 'Save Links'}
+            </Button>
+          ) : null}
           renderItem={(entry, i) => (
             <>
               <TextInput placeholder="Label" value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} />
@@ -195,10 +366,12 @@ export function CvEditPage() {
             </>
           )}
         />
+        {sectionErrors.links ? <ErrorMessage message={sectionErrors.links} /> : null}
+        {sectionNotices.links ? <p className="notice-message">{sectionNotices.links}</p> : null}
 
         {error ? <ErrorMessage message={error} /> : null}
         <Button type="submit" disabled={saving}>
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving...' : isEdit ? 'Save All Content' : 'Create CV'}
         </Button>
       </form>
     </section>
@@ -210,15 +383,19 @@ type SectionListProps<T> = {
   items: T[];
   onAdd: () => void;
   onRemove: (i: number) => void;
+  headerActions?: React.ReactNode;
   renderItem: (item: T, i: number) => React.ReactNode;
 };
 
-function SectionList<T>({ title, items, onAdd, onRemove, renderItem }: SectionListProps<T>) {
+function SectionList<T>({ title, items, onAdd, onRemove, headerActions, renderItem }: SectionListProps<T>) {
   return (
     <div>
       <div className="panel-header">
         <h3>{title}</h3>
-        <Button type="button" variant="secondary" onClick={onAdd}>Add</Button>
+        <div className="section-actions">
+          <Button type="button" variant="secondary" onClick={onAdd}>Add</Button>
+          {headerActions}
+        </div>
       </div>
       {items.map((item, i) => (
         <div key={i} className="entry-row">

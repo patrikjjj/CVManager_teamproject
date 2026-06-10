@@ -76,6 +76,48 @@ public class CvController : ControllerBase
         return _cvService.UpdateCvContent(id, content, user.Id, user.Admin);
     }
 
+    [HttpPut("{id}/sections/summary")]
+    public CvResponse UpdateSummarySection(long id, [FromBody] SummarySectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateSummarySection(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/sections/education")]
+    public CvResponse UpdateEducationSection(long id, [FromBody] EducationSectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateEducationSection(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/sections/work-experience")]
+    public CvResponse UpdateWorkExperienceSection(long id, [FromBody] WorkExperienceSectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateWorkExperienceSection(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/sections/skills")]
+    public CvResponse UpdateSkillsSection(long id, [FromBody] SkillsSectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateSkillsSection(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/sections/languages")]
+    public CvResponse UpdateLanguagesSection(long id, [FromBody] LanguagesSectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateLanguagesSection(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPut("{id}/sections/links")]
+    public CvResponse UpdateLinksSection(long id, [FromBody] LinksSectionRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateLinksSection(id, request, user.Id, user.Admin);
+    }
+
     [HttpPost("{id}/archive")]
     public CvResponse ArchiveCv(long id)
     {

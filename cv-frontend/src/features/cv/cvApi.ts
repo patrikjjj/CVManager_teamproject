@@ -120,6 +120,48 @@ export function updateCvContent(id: number | string, content: CvContent) {
   });
 }
 
+export function updateSummarySection(id: number | string, summary: string) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/summary`, {
+    method: 'PUT',
+    body: JSON.stringify({ summary })
+  });
+}
+
+export function updateEducationSection(id: number | string, education: EducationEntry[]) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/education`, {
+    method: 'PUT',
+    body: JSON.stringify({ education })
+  });
+}
+
+export function updateWorkExperienceSection(id: number | string, workExperience: WorkEntry[]) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/work-experience`, {
+    method: 'PUT',
+    body: JSON.stringify({ workExperience })
+  });
+}
+
+export function updateSkillsSection(id: number | string, skills: SkillEntry[]) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/skills`, {
+    method: 'PUT',
+    body: JSON.stringify({ skills })
+  });
+}
+
+export function updateLanguagesSection(id: number | string, languages: LanguageEntry[]) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/languages`, {
+    method: 'PUT',
+    body: JSON.stringify({ languages })
+  });
+}
+
+export function updateLinksSection(id: number | string, links: LinkEntry[]) {
+  return apiRequest<Cv>(`/api/cvs/${id}/sections/links`, {
+    method: 'PUT',
+    body: JSON.stringify({ links })
+  });
+}
+
 export function archiveCv(id: number | string) {
   return apiRequest<Cv>(`/api/cvs/${id}/archive`, { method: 'POST' });
 }

@@ -153,8 +153,12 @@ public class CvOwnershipTests
                 new(ClaimTypes.NameIdentifier, userId.Value.ToString()),
                 new(ClaimTypes.Email, $"user-{userId.Value}@example.com"),
                 new(ClaimTypes.Name, $"User {userId.Value}"),
-                new("admin", admin ? "true" : "false")
+                new(ClaimTypes.Role, AppRoles.User)
             };
+            if (admin)
+            {
+                claims.Add(new Claim(ClaimTypes.Role, AppRoles.Admin));
+            }
             httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestCookie"));
         }
 
@@ -180,7 +184,6 @@ public class CvOwnershipTests
             Email = "admin@example.com",
             DisplayName = "Admin User",
             PasswordHash = "hash",
-            Admin = true,
             CreatedAt = now
         };
         var alice = new UserAccount
@@ -189,7 +192,6 @@ public class CvOwnershipTests
             Email = "alice@example.com",
             DisplayName = "Alice Student",
             PasswordHash = "hash",
-            Admin = false,
             CreatedAt = now
         };
         var bob = new UserAccount
@@ -198,7 +200,6 @@ public class CvOwnershipTests
             Email = "bob@example.com",
             DisplayName = "Bob Student",
             PasswordHash = "hash",
-            Admin = false,
             CreatedAt = now
         };
 

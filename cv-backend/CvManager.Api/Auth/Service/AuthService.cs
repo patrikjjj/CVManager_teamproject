@@ -38,8 +38,12 @@ public class AuthService
             throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
         }
 
+        // Roles stored in the database are the single source of truth for
+        // authorization; the admin flag is derived from them.
+        var roles = user.Roles.Select(role => role.Name).ToList();
         var admin = _adminAccessService.IsAdmin(user);
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin);
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
     private bool PasswordMatches(UserAccount user, string password)

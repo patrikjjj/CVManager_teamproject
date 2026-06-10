@@ -33,7 +33,6 @@ public class AppDbContext : DbContext
             entity.HasIndex(x => x.Email).IsUnique();
             entity.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(255).IsRequired();
             entity.Property(x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(255).IsRequired();
-            entity.Property(x => x.Admin).HasColumnName("admin").IsRequired();
             entity.Property(x => x.CreatedAt).HasColumnName("created_at")
                 .HasColumnType("timestamp without time zone").IsRequired();
         });

@@ -32,6 +32,8 @@ public class AuthController : ControllerBase
             new Claim(ClaimTypes.Email, result.Email),
             new Claim(ClaimTypes.Name, result.DisplayName)
         };
+        // Role claims drive both endpoint authorization ([Authorize(Roles = ...)])
+        // and CV ownership-bypass (CurrentUserService reads the ADMIN role).
         claims.AddRange(result.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

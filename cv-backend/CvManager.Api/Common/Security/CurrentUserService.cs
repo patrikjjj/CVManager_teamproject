@@ -36,8 +36,9 @@ public class CurrentUserService : ICurrentUserAccessor
             throw Unauthorized();
         }
 
-        var admin = string.Equals(
-            principal.FindFirstValue("admin"), "true", StringComparison.OrdinalIgnoreCase);
+        // Admin is role-driven: the ADMIN role claim is the single source of truth,
+        // populated at login from the user's database roles (see AuthService.Login).
+        var admin = principal.IsInRole(AppRoles.Admin);
 
         _cachedUser = new CurrentUser(
             userId,

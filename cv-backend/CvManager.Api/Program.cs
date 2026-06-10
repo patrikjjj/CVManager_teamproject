@@ -29,10 +29,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .UseLazyLoadingProxies()
     .UseNpgsql(connectionString));
 
-// Configuration blocks bound from the App settings (app.admin / app.cv).
-builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminOptions.SectionName));
+// Configuration block bound from the App settings (app.cv).
 builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(CvStorageOptions.SectionName));
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
 
 // Application services.
@@ -52,8 +50,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.Cookie.Name = "cv-manager-session";
+        // Not readable from JavaScript: keeps the session out of reach of XSS.
         options.Cookie.HttpOnly = true;
+        // Lax is the CSRF mitigation: the cookie is withheld from cross-site
+        // requests, so we do not need a separate anti-forgery token here.
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        // Marks the cookie Secure whenever the request is HTTPS (prod) while still
+        // allowing plain-HTTP localhost during development.
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        // Active users get their 8h window refreshed instead of a hard cut-off.
+        options.SlidingExpiration = true;
         options.Events.OnRedirectToLogin = context =>
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;

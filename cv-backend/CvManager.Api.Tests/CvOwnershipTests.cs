@@ -1,12 +1,18 @@
+using CvManager.Admin.Controller;
+using CvManager.Admin.Dto;
+using CvManager.Admin.Model;
+using CvManager.Admin.Service;
 using CvManager.Ai.Model;
 using CvManager.Ai.Service;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Model;
 using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -147,6 +153,21 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void CvCreationHonorsConfiguredUserLimit()
+    {
+        var harness = CreateHarness();
+        harness.AppSettingsService.UpdateSetting(AppSettingKeys.CvMaxPerUser, new AppSettingUpdateRequest("1"));
+
+        var exception = Assert.Throws<BadRequestException>(
+            () => harness.CvService.CreateCv(
+                new CvCreateRequest(AliceId, "Alice Extra CV", "uploads/alice-extra.html"),
+                AliceId,
+                requesterIsAdmin: false));
+
+        Assert.Equal("CV_LIMIT_REACHED", exception.Code);
+    }
+
+    [Fact]
     public void ReadingCvWhosePathEscapesUploadDirIsRejected()
     {
         var harness = CreateHarness();
@@ -186,6 +207,81 @@ public class CvOwnershipTests
         Assert.Equal(2, created.CvId);
     }
 
+    [Fact]
+    public void AiActionsCanBeDisabledBySetting()
+    {
+        var harness = CreateHarness();
+        harness.AppSettingsService.UpdateSetting(AppSettingKeys.AiEnabled, new AppSettingUpdateRequest("false"));
+
+        var exception = Assert.Throws<BadRequestException>(
+            () => harness.AiService.ImproveSummary(2, AdminId, requesterIsAdmin: true));
+
+        Assert.Equal("AI_DISABLED", exception.Code);
+    }
+
+    [Fact]
+    public void AdminSettingsListOnlyConfiguredNonSensitiveSettings()
+    {
+        var harness = CreateHarness();
+        harness.DbContext.AppSettings.Add(new AppSetting
+        {
+            Key = "admin.email",
+            Value = "admin@example.com",
+            Description = "legacy admin marker"
+        });
+        harness.DbContext.SaveChanges();
+
+        var settings = harness.AppSettingsService.ListSettings();
+
+        Assert.Collection(
+            settings,
+            setting => Assert.Equal(AppSettingKeys.ApplicationDisplayName, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiEnabled, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.CvMaxPerUser, setting.Key));
+        Assert.DoesNotContain(settings, setting => setting.Key == "admin.email");
+        Assert.DoesNotContain(settings, setting => string.IsNullOrWhiteSpace(setting.DisplayName));
+    }
+
+    [Fact]
+    public void AdminSettingsUpdateValidatesAndNormalizesValues()
+    {
+        var harness = CreateHarness();
+
+        var aiSetting = harness.AppSettingsService.UpdateSetting(
+            AppSettingKeys.AiEnabled,
+            new AppSettingUpdateRequest(" FALSE "));
+        var maxSetting = harness.AppSettingsService.UpdateSetting(
+            AppSettingKeys.CvMaxPerUser,
+            new AppSettingUpdateRequest("3"));
+        harness.AppSettingsService.UpdateSetting(
+            AppSettingKeys.ApplicationDisplayName,
+            new AppSettingUpdateRequest("Talent Desk"));
+
+        var runtimeSettings = harness.AppSettingsService.GetRuntimeSettings();
+        var exception = Assert.Throws<BadRequestException>(
+            () => harness.AppSettingsService.UpdateSetting(
+                AppSettingKeys.CvMaxPerUser,
+                new AppSettingUpdateRequest("0")));
+
+        Assert.Equal("false", aiSetting.Value);
+        Assert.Equal("3", maxSetting.Value);
+        Assert.Equal("Talent Desk", runtimeSettings.ApplicationDisplayName);
+        Assert.False(runtimeSettings.AiEnabled);
+        Assert.Equal(3, runtimeSettings.MaxCvsPerUser);
+        Assert.Equal("SETTING_INVALID", exception.Code);
+    }
+
+    [Fact]
+    public void AdminSettingsEndpointRequiresAdminRole()
+    {
+        var authorize = typeof(AdminSettingsController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+            .Cast<AuthorizeAttribute>()
+            .Single();
+
+        Assert.Equal(AppRoles.Admin, authorize.Roles);
+    }
+
     private static TestHarness CreateHarness()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -201,13 +297,15 @@ public class CvOwnershipTests
 
         Seed(dbContext, aliceFile, bobFile);
 
+        var appSettingsService = new AppSettingsService(dbContext);
         var cvService = new CvService(
             dbContext,
             new CvMapper(),
-            new CvStorageOptions { UploadDir = fileDirectory });
+            new CvStorageOptions { UploadDir = fileDirectory },
+            appSettingsService);
 
-        var aiService = new AiApplicationService(cvService, new FixedAiService(), dbContext);
-        return new TestHarness(dbContext, cvService, aiService, aliceFile, bobFile);
+        var aiService = new AiApplicationService(cvService, new FixedAiService(), dbContext, appSettingsService);
+        return new TestHarness(dbContext, cvService, aiService, appSettingsService, aliceFile, bobFile);
     }
 
     private static void Seed(AppDbContext dbContext, string aliceFile, string bobFile)
@@ -277,6 +375,7 @@ public class CvOwnershipTests
         AppDbContext DbContext,
         CvService CvService,
         AiApplicationService AiService,
+        AppSettingsService AppSettingsService,
         string AliceFile,
         string BobFile);
 

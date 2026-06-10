@@ -15,13 +15,13 @@ public class CvService
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
     private readonly CvStorageOptions _storageOptions;
-    private readonly CurrentUserService _currentUserService;
+    private readonly ICurrentUserAccessor _currentUserService;
 
     public CvService(
         AppDbContext dbContext,
         CvMapper cvMapper,
         CvStorageOptions storageOptions,
-        CurrentUserService currentUserService)
+        ICurrentUserAccessor currentUserService)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
@@ -92,7 +92,6 @@ public class CvService
     {
         var cv = FindCv(id);
         cv.Title = request.Title!;
-        cv.UploadedHtmlFilePath = request.UploadedHtmlFilePath!;
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
     }
@@ -209,6 +208,12 @@ public class CvService
     // avoiding a second ownership lookup when the caller already holds the entity.
     public string ReadUploadedHtml(Cv cv)
     {
+        if (!IsWithinUploadDir(cv.UploadedHtmlFilePath))
+        {
+            // The stored path escapes the configured upload directory; treat it as
+            // missing rather than reading an arbitrary file from the host.
+            throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
+        }
         try
         {
             return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);
@@ -217,6 +222,21 @@ public class CvService
         {
             throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
         }
+    }
+
+    private bool IsWithinUploadDir(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        var root = Path.GetFullPath(_storageOptions.UploadDir);
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(root, full);
+        return relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            && !Path.IsPathRooted(relative);
     }
 
     public string BuildLegacyPreview(string? input)

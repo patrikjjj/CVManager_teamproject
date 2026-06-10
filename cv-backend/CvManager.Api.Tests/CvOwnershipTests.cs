@@ -24,7 +24,7 @@ public class CvOwnershipTests
 
         var cvs = harness.CvService.ListCvs();
         var cv = harness.CvService.GetCv(1);
-        var updated = harness.CvService.UpdateCv(1, new CvUpdateRequest("Alice Updated CV", harness.AliceFile));
+        var updated = harness.CvService.UpdateCv(1, new CvUpdateRequest("Alice Updated CV"));
 
         Assert.Single(cvs);
         Assert.Equal(1, cvs[0].Id);
@@ -70,13 +70,35 @@ public class CvOwnershipTests
 
         var cvs = harness.CvService.ListCvs();
         var bobCv = harness.CvService.GetCv(2);
-        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV", harness.BobFile));
+        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"));
         var created = harness.CvService.CreateCv(new CvCreateRequest(3, "Bob Extra CV", harness.BobFile));
 
         Assert.Equal(2, cvs.Count);
         Assert.Equal(3, bobCv.OwnerUserId);
         Assert.Equal("Bob Updated CV", updated.Title);
         Assert.Equal(3, created.OwnerUserId);
+    }
+
+    [Fact]
+    public void ReadingCvWhosePathEscapesUploadDirIsRejected()
+    {
+        var harness = CreateHarness("Bearer demo-token-1");
+        var outsideFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-secret.html");
+        File.WriteAllText(outsideFile, "<html><body>host secret</body></html>");
+        try
+        {
+            var cv = harness.DbContext.Cvs.First(candidate => candidate.Id == 1);
+            cv.UploadedHtmlFilePath = outsideFile;
+            harness.DbContext.SaveChanges();
+
+            var exception = Assert.Throws<NotFoundException>(() => harness.CvService.GetUploadedHtml(1));
+
+            Assert.Equal("CV_FILE_NOT_FOUND", exception.Code);
+        }
+        finally
+        {
+            File.Delete(outsideFile);
+        }
     }
 
     [Fact]

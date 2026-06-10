@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CvManager.Common.Security;
 
-public class CurrentUserService
+public class CurrentUserService : ICurrentUserAccessor
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly AppDbContext _dbContext;

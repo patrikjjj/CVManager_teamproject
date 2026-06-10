@@ -44,7 +44,7 @@ builder.Services.AddScoped<CvService>();
 builder.Services.AddScoped<AiApplicationService>();
 builder.Services.AddScoped<AdminSettingsService>();
 builder.Services.AddScoped<AdminAccessService>();
-builder.Services.AddScoped<CurrentUserService>();
+builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddSingleton<IAiService, MockAiService>();
 builder.Services.AddHttpContextAccessor();

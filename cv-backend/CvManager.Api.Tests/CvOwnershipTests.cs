@@ -1,43 +1,48 @@
-using System.Security.Claims;
 using CvManager.Ai.Model;
 using CvManager.Ai.Service;
 using CvManager.Common.Exceptions;
-using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Model;
 using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace CvManager.Api.Tests;
 
+// Ownership and role checks against the (argument-based) CvService. The web layer
+// resolves the caller from the auth cookie and passes (userId, isAdmin); these
+// tests exercise the service directly with those two values.
 public class CvOwnershipTests
 {
+    private const long AdminId = 1;
+    private const long AliceId = 2;
+    private const long BobId = 3;
+
     [Fact]
     public void AliceCanListViewAndUpdateOwnCv()
     {
-        var harness = CreateHarness(2);
+        var harness = CreateHarness();
 
-        var cvs = harness.CvService.ListCvs();
-        var cv = harness.CvService.GetCv(1);
-        var updated = harness.CvService.UpdateCv(1, new CvUpdateRequest("Alice Updated CV"));
+        var cvs = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var cv = harness.CvService.GetCv(1, AliceId, requesterIsAdmin: false);
+        var updated = harness.CvService.UpdateCv(1, new CvUpdateRequest("Alice Updated CV"), AliceId, requesterIsAdmin: false);
 
         Assert.Single(cvs);
         Assert.Equal(1, cvs[0].Id);
-        Assert.Equal(2, cv.OwnerUserId);
+        Assert.Equal(AliceId, cv.OwnerUserId);
         Assert.Equal("Alice Updated CV", updated.Title);
     }
 
     [Fact]
     public void AliceCannotAccessBobsCvByDirectId()
     {
-        var harness = CreateHarness(2);
+        var harness = CreateHarness();
 
-        var exception = Assert.Throws<NotFoundException>(() => harness.CvService.GetCv(2));
+        var exception = Assert.Throws<NotFoundException>(
+            () => harness.CvService.GetCv(2, AliceId, requesterIsAdmin: false));
 
         Assert.Equal("CV_NOT_FOUND", exception.Code);
     }
@@ -45,44 +50,90 @@ public class CvOwnershipTests
     [Fact]
     public void AliceSearchResultsExcludeBobsCv()
     {
-        var harness = CreateHarness(2);
+        var harness = CreateHarness();
 
-        var cvs = harness.CvService.SearchCvs("Bob");
+        var cvs = harness.CvService.SearchCvs("Bob", AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
 
         Assert.Empty(cvs);
     }
 
     [Fact]
-    public void AliceCannotCreateCvForBob()
+    public void NonAdminCreateIsForcedToOwnAccount()
     {
-        var harness = CreateHarness(2);
-        var request = new CvCreateRequest(3, "Forged CV", harness.BobFile);
+        var harness = CreateHarness();
 
-        var exception = Assert.Throws<NotFoundException>(() => harness.CvService.CreateCv(request));
+        // Alice asks to create a CV owned by Bob; the service forces ownership to her.
+        var created = harness.CvService.CreateCv(
+            new CvCreateRequest(BobId, "Sneaky CV", "uploads/sneaky.html"),
+            AliceId,
+            requesterIsAdmin: false);
 
-        Assert.Equal("USER_NOT_FOUND", exception.Code);
+        Assert.Equal(AliceId, created.OwnerUserId);
     }
 
     [Fact]
     public void AdminCanManageAllCvs()
     {
-        var harness = CreateHarness(1, admin: true);
+        var harness = CreateHarness();
 
-        var cvs = harness.CvService.ListCvs();
-        var bobCv = harness.CvService.GetCv(2);
-        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"));
-        var created = harness.CvService.CreateCv(new CvCreateRequest(3, "Bob Extra CV", harness.BobFile));
+        var cvs = harness.CvService.ListCvs(AdminId, requesterIsAdmin: true, ownerUserId: null, archived: false);
+        var bobCv = harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true);
+        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true);
+        var created = harness.CvService.CreateCv(
+            new CvCreateRequest(BobId, "Bob Extra CV", "uploads/bob-extra.html"),
+            AdminId,
+            requesterIsAdmin: true);
 
         Assert.Equal(2, cvs.Count);
-        Assert.Equal(3, bobCv.OwnerUserId);
+        Assert.Equal(BobId, bobCv.OwnerUserId);
         Assert.Equal("Bob Updated CV", updated.Title);
-        Assert.Equal(3, created.OwnerUserId);
+        Assert.Equal(BobId, created.OwnerUserId);
+    }
+
+    [Fact]
+    public void ArchiveHidesCvFromActiveListAndRestoreBringsItBack()
+    {
+        var harness = CreateHarness();
+
+        harness.CvService.ArchiveCv(1, AliceId, requesterIsAdmin: false);
+
+        var active = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var archived = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: true);
+        Assert.Empty(active);
+        Assert.Single(archived);
+        Assert.True(archived[0].IsArchived);
+
+        harness.CvService.RestoreCv(1, AliceId, requesterIsAdmin: false);
+        var restored = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        Assert.Single(restored);
+    }
+
+    [Fact]
+    public void AliceCannotArchiveBobsCv()
+    {
+        var harness = CreateHarness();
+
+        var exception = Assert.Throws<NotFoundException>(
+            () => harness.CvService.ArchiveCv(2, AliceId, requesterIsAdmin: false));
+
+        Assert.Equal("CV_NOT_FOUND", exception.Code);
+    }
+
+    [Fact]
+    public void AdminDeleteRemovesCvAndItsSuggestions()
+    {
+        var harness = CreateHarness();
+
+        harness.CvService.DeleteCv(2, AdminId, requesterIsAdmin: true);
+
+        Assert.False(harness.DbContext.Cvs.Any(cv => cv.Id == 2));
+        Assert.False(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
     }
 
     [Fact]
     public void ReadingCvWhosePathEscapesUploadDirIsRejected()
     {
-        var harness = CreateHarness(1, admin: true);
+        var harness = CreateHarness();
         var outsideFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-secret.html");
         File.WriteAllText(outsideFile, "<html><body>host secret</body></html>");
         try
@@ -91,7 +142,8 @@ public class CvOwnershipTests
             cv.UploadedHtmlFilePath = outsideFile;
             harness.DbContext.SaveChanges();
 
-            var exception = Assert.Throws<NotFoundException>(() => harness.CvService.GetUploadedHtml(1));
+            var exception = Assert.Throws<NotFoundException>(
+                () => harness.CvService.GetUploadedHtml(1, AdminId, requesterIsAdmin: true));
 
             Assert.Equal("CV_FILE_NOT_FOUND", exception.Code);
         }
@@ -104,32 +156,21 @@ public class CvOwnershipTests
     [Fact]
     public void AiActionsRequireCvAccessAndAllowAdmin()
     {
-        var aliceHarness = CreateHarness(2);
+        var harness = CreateHarness();
 
-        var exception = Assert.Throws<NotFoundException>(() => aliceHarness.AiService.ListSuggestions(2));
-
+        var exception = Assert.Throws<NotFoundException>(
+            () => harness.AiService.ListSuggestions(2, AliceId, requesterIsAdmin: false));
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
-        var adminHarness = CreateHarness(1, admin: true);
-        var suggestions = adminHarness.AiService.ListSuggestions(2);
-        var created = adminHarness.AiService.ImproveSummary(2);
+        var suggestions = harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true);
+        var created = harness.AiService.ImproveSummary(2, AdminId, requesterIsAdmin: true);
 
         Assert.Single(suggestions);
         Assert.Equal(2, suggestions[0].CvId);
         Assert.Equal(2, created.CvId);
     }
 
-    [Fact]
-    public void UnauthenticatedRequestIsRejected()
-    {
-        var harness = CreateHarness(null);
-
-        var exception = Assert.Throws<UnauthorizedRequestException>(() => harness.CvService.ListCvs());
-
-        Assert.Equal("AUTH_REQUIRED", exception.Code);
-    }
-
-    private static TestHarness CreateHarness(long? userId, bool admin = false)
+    private static TestHarness CreateHarness()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -144,32 +185,10 @@ public class CvOwnershipTests
 
         Seed(dbContext, aliceFile, bobFile);
 
-        // Mirror the authenticated cookie principal produced by AuthController.Login.
-        var httpContext = new DefaultHttpContext();
-        if (userId.HasValue)
-        {
-            var claims = new List<Claim>
-            {
-                new(ClaimTypes.NameIdentifier, userId.Value.ToString()),
-                new(ClaimTypes.Email, $"user-{userId.Value}@example.com"),
-                new(ClaimTypes.Name, $"User {userId.Value}"),
-                new(ClaimTypes.Role, AppRoles.User)
-            };
-            if (admin)
-            {
-                claims.Add(new Claim(ClaimTypes.Role, AppRoles.Admin));
-            }
-            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestCookie"));
-        }
-
-        var currentUserService = new CurrentUserService(
-            new HttpContextAccessor { HttpContext = httpContext });
-
         var cvService = new CvService(
             dbContext,
             new CvMapper(),
-            new CvStorageOptions { UploadDir = fileDirectory },
-            currentUserService);
+            new CvStorageOptions { UploadDir = fileDirectory });
 
         var aiService = new AiApplicationService(cvService, new FixedAiService(), dbContext);
         return new TestHarness(dbContext, cvService, aiService, aliceFile, bobFile);
@@ -180,7 +199,7 @@ public class CvOwnershipTests
         var now = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
         var admin = new UserAccount
         {
-            Id = 1,
+            Id = AdminId,
             Email = "admin@example.com",
             DisplayName = "Admin User",
             PasswordHash = "hash",
@@ -188,7 +207,7 @@ public class CvOwnershipTests
         };
         var alice = new UserAccount
         {
-            Id = 2,
+            Id = AliceId,
             Email = "alice@example.com",
             DisplayName = "Alice Student",
             PasswordHash = "hash",
@@ -196,7 +215,7 @@ public class CvOwnershipTests
         };
         var bob = new UserAccount
         {
-            Id = 3,
+            Id = BobId,
             Email = "bob@example.com",
             DisplayName = "Bob Student",
             PasswordHash = "hash",

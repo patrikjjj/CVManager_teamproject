@@ -15,18 +15,15 @@ public class CvService
     private readonly AppDbContext _dbContext;
     private readonly CvMapper _cvMapper;
     private readonly CvStorageOptions _storageOptions;
-    private readonly ICurrentUserAccessor _currentUserService;
 
     public CvService(
         AppDbContext dbContext,
         CvMapper cvMapper,
-        CvStorageOptions storageOptions,
-        ICurrentUserAccessor currentUserService)
+        CvStorageOptions storageOptions)
     {
         _dbContext = dbContext;
         _cvMapper = cvMapper;
         _storageOptions = storageOptions;
-        _currentUserService = currentUserService;
     }
 
     public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
@@ -133,7 +130,6 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin)
     {
-        var currentUser = _currentUserService.GetRequiredUser();
         var a = submittedTitle;
         var b = file;
         var c = requesterIsAdmin ? ownerUserId ?? requesterUserId : requesterUserId;
@@ -232,7 +228,12 @@ public class CvService
     public string GetUploadedHtml(long id, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
-        var path = cv.UploadedHtmlFilePath;
+        if (!IsWithinUploadDir(cv.UploadedHtmlFilePath))
+        {
+            // The stored path escapes the configured upload directory; treat it as
+            // missing rather than reading an arbitrary file from the host.
+            throw new NotFoundException("Uploaded CV file not found", "CV_FILE_NOT_FOUND");
+        }
         try
         {
             return File.ReadAllText(cv.UploadedHtmlFilePath, Encoding.UTF8);

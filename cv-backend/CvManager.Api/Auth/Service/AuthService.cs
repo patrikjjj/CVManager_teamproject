@@ -39,7 +39,13 @@ public class AuthService
         }
 
         var admin = _adminAccessService.IsAdmin(user);
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin);
+        var roles = user.Roles.Select(role => role.Name).ToList();
+        if (admin && !roles.Contains(AppRoles.Admin))
+        {
+            roles.Add(AppRoles.Admin);
+        }
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
     private bool PasswordMatches(UserAccount user, string password)

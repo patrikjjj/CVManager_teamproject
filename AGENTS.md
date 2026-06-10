@@ -104,6 +104,10 @@ cv-backend/CvManager.Api/Data/Migrations
 
 ## Testing And Verification
 
+- Backend unit tests live in `cv-backend/CvManager.Api.Tests` (xUnit) and run with
+  `dotnet test CvManager.slnx`. CI runs the backend and frontend builds/tests on
+  every pull request (see `.github/workflows/ci.yml` and the README "Continuous
+  Integration" section).
 - Add focused automated tests when the project has a suitable test harness.
 - If no test harness exists for the changed area, include manual verification notes in the PR.
 - Auth changes should verify:

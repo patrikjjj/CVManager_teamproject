@@ -237,8 +237,36 @@ th {
   font-size: 13px;
 }
 
+.table-sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.table-sort:hover {
+  color: #172026;
+}
+
 tr:last-child td {
   border-bottom: 0;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pagination-status {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  color: #33404a;
 }
 
 .detail-grid {
@@ -346,7 +374,8 @@ tr:last-child td {
   }
 
   .page-header,
-  .panel-header {
+  .panel-header,
+  .pagination-bar {
     display: grid;
   }
 

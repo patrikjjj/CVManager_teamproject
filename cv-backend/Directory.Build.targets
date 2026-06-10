@@ -1,0 +1,6 @@
+<Project>
+  <!-- C# Dev Kit builds selected solution projects by target name and can forward
+       that target through ProjectReference builds. Keep this alias harmless for
+       referenced projects that do not define the generated solution target. -->
+  <Target Name="CvManager_Api_Tests" DependsOnTargets="Build" />
+</Project>

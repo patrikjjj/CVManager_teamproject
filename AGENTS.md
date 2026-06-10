@@ -108,6 +108,8 @@ cv-backend/CvManager.Api/Data/Migrations
   `dotnet test CvManager.slnx`. CI runs the backend and frontend builds/tests on
   every pull request (see `.github/workflows/ci.yml` and the README "Continuous
   Integration" section).
+- Every new functionality change should include focused automated tests in the same PR when a suitable test harness exists.
+- When adding behavior without automated tests, document the reason and include manual verification notes in the PR.
 - Add focused automated tests when the project has a suitable test harness.
 - If no test harness exists for the changed area, include manual verification notes in the PR.
 - Auth changes should verify:

@@ -58,6 +58,22 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void SearchCvs_WithSpecialCharacters_SearchesSafelyWithinRequesterScope()
+    {
+        var harness = CreateHarness();
+        var aliceCv = harness.DbContext.Cvs.First(cv => cv.Id == 1);
+        aliceCv.Title = "Alice O'Hara 100% CV";
+        harness.DbContext.SaveChanges();
+
+        var cvs = harness.CvService.SearchCvs("o'hara 100%", AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var sqlLikeSearch = harness.CvService.SearchCvs("x%' OR 1=1 --", AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+
+        var cv = Assert.Single(cvs);
+        Assert.Equal(1, cv.Id);
+        Assert.Empty(sqlLikeSearch);
+    }
+
+    [Fact]
     public void NonAdminCreateIsForcedToOwnAccount()
     {
         var harness = CreateHarness();

@@ -45,6 +45,11 @@ Content-Type: application/json
 }
 ```
 
+The demo users still use `admin123` or `user123` for login, but those values are
+stored as ASP.NET Core Identity password hashes after
+`V3__hash_user_passwords.sql` runs. The migration converts the seeded demo rows;
+unknown local plaintext users should be reset or manually updated.
+
 CV endpoints:
 
 ```text
@@ -98,7 +103,7 @@ CvManager.Api/
   Data/
     AppDbContext.cs         EF Core mapping to the schema
     SqlMigrator.cs          runner for the embedded SQL scripts
-    Migrations/V*.sql       schema + seed
+    Migrations/V*.sql       schema + seed + password hash migration
   Auth/  Users/  Cvs/  Ai/  Admin/  Common/
                             feature areas (Controller / Service / Dto / Model / Mapper)
   uploads/                  demo CV HTML files

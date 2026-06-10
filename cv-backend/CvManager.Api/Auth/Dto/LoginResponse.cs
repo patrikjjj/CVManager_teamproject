@@ -4,4 +4,5 @@ public record LoginResponse(
     long UserId,
     string Email,
     string DisplayName,
-    bool Admin);
+    bool Admin,
+    List<string> Roles);

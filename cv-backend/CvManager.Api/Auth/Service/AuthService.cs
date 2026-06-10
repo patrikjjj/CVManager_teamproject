@@ -27,7 +27,9 @@ public class AuthService
     public LoginResponse Login(LoginRequest request)
     {
         var email = request.Email ?? string.Empty;
-        var user = _dbContext.Users.AsNoTracking()
+        var user = _dbContext.Users
+            .Include(u => u.Roles)
+            .AsNoTracking()
             .FirstOrDefault(u => u.Email.ToLower() == email.ToLower())
             ?? throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
 

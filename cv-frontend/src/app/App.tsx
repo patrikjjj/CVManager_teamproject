@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { getCurrentSession, logoutSession } from '../features/auth/authApi';
 import { AUTH_CHANGED_EVENT, clearCurrentUser, getCurrentUser, logout, saveCurrentUser } from '../features/auth/authStore';
+import { Roles } from '../features/auth/roles';
 import { LoadingState } from '../components/LoadingState';
 
 const navItems = [
@@ -63,7 +64,7 @@ export function App() {
   }
 
   const visibleNavItems = user
-    ? navItems.filter((item) => !item.adminOnly || user.admin)
+    ? navItems.filter((item) => !item.adminOnly || user.roles?.includes(Roles.Admin))
     : [];
 
   return (

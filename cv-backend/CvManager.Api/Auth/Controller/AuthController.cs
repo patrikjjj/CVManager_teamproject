@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CvManager.Auth.Dto;
 using CvManager.Auth.Service;
+using CvManager.Common.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -29,10 +30,10 @@ public class AuthController : ControllerBase
         {
             new Claim(ClaimTypes.NameIdentifier, result.UserId.ToString()),
             new Claim(ClaimTypes.Email, result.Email),
-            new Claim(ClaimTypes.Name, result.DisplayName),
-            new Claim("admin", result.Admin ? "true" : "false")
+            new Claim(ClaimTypes.Name, result.DisplayName)
         };
-        
+        claims.AddRange(result.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
         
@@ -48,8 +49,9 @@ public class AuthController : ControllerBase
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
         var email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var displayName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
-        var admin = string.Equals(User.FindFirstValue("admin"), "true", StringComparison.OrdinalIgnoreCase);
-        return new LoginResponse(userId, email, displayName, admin);
+        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToList();
+        var admin = roles.Contains(AppRoles.Admin);
+        return new LoginResponse(userId, email, displayName, admin, roles);
     }
 
     [HttpPost("logout")]

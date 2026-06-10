@@ -10,6 +10,7 @@ export type LoginResponse = {
   email: string;
   displayName: string;
   admin: boolean;
+  roles: string[];
 };
 
 export function login(request: LoginRequest) {

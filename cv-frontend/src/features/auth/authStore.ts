@@ -31,3 +31,7 @@ export function clearCurrentUser() {
 export function logout() {
   clearCurrentUser();
 }
+
+export function hasRole(role: string) {
+  return getCurrentUser()?.roles.includes(role) ?? false;
+}

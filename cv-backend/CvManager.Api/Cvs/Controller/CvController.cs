@@ -1,4 +1,5 @@
 using System.Text;
+using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Service;
 using Microsoft.AspNetCore.Authorization;
@@ -12,37 +13,46 @@ namespace CvManager.Cvs.Controller;
 public class CvController : ControllerBase
 {
     private readonly CvService _cvService;
+    private readonly ICurrentUserAccessor _currentUser;
 
-    public CvController(CvService cvService)
+    public CvController(CvService cvService, ICurrentUserAccessor currentUser)
     {
         _cvService = cvService;
+        _currentUser = currentUser;
     }
 
     [HttpGet]
-    public List<CvResponse> ListCvs()
+    public List<CvResponse> ListCvs([FromQuery] long? ownerUserId, [FromQuery] bool archived = false)
     {
-        return _cvService.ListCvs();
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.ListCvs(user.Id, user.Admin, ownerUserId, archived);
     }
 
     [HttpGet("search")]
-    public List<CvResponse> SearchCvs([FromQuery] string q)
+    public List<CvResponse> SearchCvs(
+        [FromQuery] string q,
+        [FromQuery] long? ownerUserId,
+        [FromQuery] bool archived = false)
     {
-        return _cvService.SearchCvs(q);
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.SearchCvs(q, user.Id, user.Admin, ownerUserId, archived);
     }
 
     [HttpGet("{id}")]
     public CvResponse GetCv(long id)
     {
-        return _cvService.GetCv(id);
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.GetCv(id, user.Id, user.Admin);
     }
 
     [HttpGet("{id}/html")]
     [Produces("text/html")]
     public ContentResult GetCvHtml(long id)
     {
+        var user = _currentUser.GetRequiredUser();
         return new ContentResult
         {
-            Content = _cvService.GetUploadedHtml(id),
+            Content = _cvService.GetUploadedHtml(id, user.Id, user.Admin),
             ContentType = "text/html",
             StatusCode = StatusCodes.Status200OK
         };
@@ -51,7 +61,8 @@ public class CvController : ControllerBase
     [HttpPost]
     public ActionResult<CvResponse> CreateCv([FromBody] CvCreateRequest request)
     {
-        return StatusCode(StatusCodes.Status201Created, _cvService.CreateCv(request));
+        var user = _currentUser.GetRequiredUser();
+        return StatusCode(StatusCodes.Status201Created, _cvService.CreateCv(request, user.Id, user.Admin));
     }
 
     [HttpPost("upload")]
@@ -61,7 +72,8 @@ public class CvController : ControllerBase
         [FromForm] string? title,
         [FromForm(Name = "file")] IFormFile? file)
     {
-        return StatusCode(StatusCodes.Status201Created, _cvService.UploadHtmlCv(ownerUserId, title, file));
+        var user = _currentUser.GetRequiredUser();
+        return StatusCode(StatusCodes.Status201Created, _cvService.UploadHtmlCv(ownerUserId, title, file, user.Id, user.Admin));
     }
 
     [HttpPost("legacy-preview")]
@@ -82,6 +94,29 @@ public class CvController : ControllerBase
     [HttpPut("{id}")]
     public CvResponse UpdateCv(long id, [FromBody] CvUpdateRequest request)
     {
-        return _cvService.UpdateCv(id, request);
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.UpdateCv(id, request, user.Id, user.Admin);
+    }
+
+    [HttpPost("{id}/archive")]
+    public CvResponse ArchiveCv(long id)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.ArchiveCv(id, user.Id, user.Admin);
+    }
+
+    [HttpPost("{id}/restore")]
+    public CvResponse RestoreCv(long id)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _cvService.RestoreCv(id, user.Id, user.Admin);
+    }
+
+    [HttpDelete("{id}")]
+    public IActionResult DeleteCv(long id)
+    {
+        var user = _currentUser.GetRequiredUser();
+        _cvService.DeleteCv(id, user.Id, user.Admin);
+        return NoContent();
     }
 }

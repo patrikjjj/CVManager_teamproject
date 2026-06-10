@@ -1,20 +1,15 @@
-using CvManager.Admin.Service;
 using CvManager.Users.Model;
 
 namespace CvManager.Common.Security;
 
+// Defines what counts as an administrator. The roles stored in the database
+// (role / user_role tables) are the single source of truth — there is no
+// configuration- or column-based override.
 public class AdminAccessService
 {
-    private readonly AdminOptions _adminOptions;
-
-    public AdminAccessService(AdminOptions adminOptions)
-    {
-        _adminOptions = adminOptions;
-    }
-
     public bool IsAdmin(UserAccount user)
     {
-        return user.Admin
-            || string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
+        return user.Roles.Any(role =>
+            string.Equals(role.Name, AppRoles.Admin, StringComparison.OrdinalIgnoreCase));
     }
 }

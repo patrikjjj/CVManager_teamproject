@@ -80,8 +80,8 @@ http://localhost:8080
 ```
 
 On first start it applies the embedded SQL migrations (`V1__initial_schema.sql`,
-`V2__seed_data.sql`, `V3__hash_user_passwords.sql`) and records them in a
-`schema_history` table.
+`V2__seed_data.sql`, `V3__add_roles.sql`, `V3__hash_user_passwords.sql`,
+`V4__drop_admin_column.sql`) and records them in a `schema_history` table.
 
 ## Frontend
 
@@ -126,6 +126,60 @@ password hashes while keeping the same login passwords shown above.
 If a local database contains extra users with old plaintext password values,
 those users are not migrated automatically. Reset the local database or update
 those rows manually before using them.
+
+## Authentication and Authorization
+
+### Authentication
+
+Login (`POST /api/auth/login`) verifies the submitted password against the stored
+hash and, on success, issues an **HTTP-only session cookie**
+(`cv-manager-session`). The cookie is the only place auth state lives — the
+frontend keeps no token in `localStorage`/`sessionStorage`. `GET /api/auth/me`
+rehydrates the session on page reload, and `POST /api/auth/logout` clears it.
+
+### Roles
+
+Roles are stored in the database (`role` and `user_role` tables) and are the
+**single source of truth** for authorization. Two roles exist: `USER` and
+`ADMIN`. On login the user's roles are read from the database and written into
+the cookie as role claims; both endpoint authorization
+(`[Authorize(Roles = "ADMIN")]`) and CV ownership bypass read from those role
+claims. There is no longer an `admin` boolean column or an `admin.email`
+configuration override — migration `V4__drop_admin_column.sql` removes the
+column once `V3__add_roles.sql` has seeded the roles.
+
+### Ownership
+
+Regular users can only see and edit their own CVs; `ADMIN` users can access all
+CVs. Ownership is enforced server-side in `CvService` (every read/write path goes
+through a single `AccessibleCvs` filter), so changing an ID in the URL
+(`/api/cvs/{id}`) cannot leak another user's CV. AI actions reuse the same
+ownership gate.
+
+### Security tradeoffs
+
+- **Session cookie, not a bearer token.** Keeping auth in an HTTP-only cookie
+  means it is not reachable from JavaScript, which removes the XSS token-theft
+  risk of `localStorage`. The tradeoff is that cookies are sent automatically by
+  the browser, which introduces CSRF exposure.
+- **CSRF mitigation = `SameSite=Lax`.** The session cookie is set with
+  `SameSite=Lax`, so the browser withholds it from cross-site requests. That is
+  the deliberate CSRF defense for this app, which is why there is no separate
+  anti-forgery token. A stricter setup could use `SameSite=Strict` or explicit
+  anti-forgery tokens.
+- **`Secure` is request-relative.** The cookie uses `CookieSecurePolicy.SameAsRequest`
+  so it is marked `Secure` over HTTPS (production) but still works over plain
+  HTTP on `localhost` during development. A production deployment should be
+  served over HTTPS; if the frontend and backend live on different domains, the
+  cookie would need `SameSite=None; Secure` and the CORS origin updated.
+- **Self-contained cookie / no server-side revocation.** Claims (including roles)
+  are baked into the cookie for its lifetime (8h, sliding). Logout clears the
+  client's cookie, but a role change in the database is not reflected until the
+  next login, and there is no server-side session store to force-invalidate an
+  individual session early.
+- **No brute-force protection.** Login has no rate limiting or account lockout;
+  this is acceptable for the educational starter but would need adding for real
+  use.
 
 ## Useful API Calls
 

@@ -1,6 +1,7 @@
 using CvManager.Admin.Service;
 using CvManager.Auth.Dto;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Security;
 using CvManager.Data;
 using CvManager.Users.Model;
 using Microsoft.AspNetCore.Identity;
@@ -27,7 +28,9 @@ public class AuthService
     public LoginResponse Login(LoginRequest request)
     {
         var email = request.Email ?? string.Empty;
-        var user = _dbContext.Users.AsNoTracking()
+        var user = _dbContext.Users
+            .Include(u => u.Roles)
+            .AsNoTracking()
             .FirstOrDefault(u => u.Email.ToLower() == email.ToLower())
             ?? throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
 
@@ -37,7 +40,13 @@ public class AuthService
         }
 
         var admin = user.Admin || string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin);
+        var roles = user.Roles.Select(role => role.Name).ToList();
+        if (admin && !roles.Contains(AppRoles.Admin))
+        {
+            roles.Add(AppRoles.Admin);
+        }
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
     private bool PasswordMatches(UserAccount user, string password)

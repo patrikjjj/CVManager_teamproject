@@ -1,4 +1,3 @@
-using CvManager.Admin.Service;
 using CvManager.Auth.Dto;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
@@ -11,16 +10,13 @@ public class AuthService
 {
     private readonly AppDbContext _dbContext;
     private readonly AsIsSecurityOptions _securityOptions;
-    private readonly AdminOptions _adminOptions;
 
     public AuthService(
         AppDbContext dbContext,
-        AsIsSecurityOptions securityOptions,
-        AdminOptions adminOptions)
+        AsIsSecurityOptions securityOptions)
     {
         _dbContext = dbContext;
         _securityOptions = securityOptions;
-        _adminOptions = adminOptions;
     }
 
     public LoginResponse Login(LoginRequest request)

@@ -11,9 +11,24 @@ export type Cv = {
   updatedAt: string;
 };
 
+export type PageResponse<T> = {
+  items: T[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+};
+
+export type CvSortBy = 'title' | 'ownerEmail' | 'updatedAt';
+export type SortDirection = 'asc' | 'desc';
+
 export type CvListParams = {
   ownerUserId?: number;
   archived?: boolean;
+  page?: number;
+  size?: number;
+  sortBy?: CvSortBy;
+  sortDirection?: SortDirection;
 };
 
 function buildCvListQuery(params: CvListParams = {}) {
@@ -24,18 +39,30 @@ function buildCvListQuery(params: CvListParams = {}) {
   if (params.archived !== undefined) {
     query.set('archived', String(params.archived));
   }
+  if (params.page !== undefined) {
+    query.set('page', String(params.page));
+  }
+  if (params.size !== undefined) {
+    query.set('size', String(params.size));
+  }
+  if (params.sortBy !== undefined) {
+    query.set('sortBy', params.sortBy);
+  }
+  if (params.sortDirection !== undefined) {
+    query.set('sortDirection', params.sortDirection);
+  }
   return query.toString();
 }
 
 export function listCvs(params: CvListParams = {}) {
   const query = buildCvListQuery(params);
-  return apiRequest<Cv[]>(`/api/cvs${query ? `?${query}` : ''}`);
+  return apiRequest<PageResponse<Cv>>(`/api/cvs${query ? `?${query}` : ''}`);
 }
 
 export function searchCvs(query: string, params: CvListParams = {}) {
   const search = new URLSearchParams(buildCvListQuery(params));
   search.set('q', query);
-  return apiRequest<Cv[]>(`/api/cvs/search?${search.toString()}`);
+  return apiRequest<PageResponse<Cv>>(`/api/cvs/search?${search.toString()}`);
 }
 
 export function getCv(id: string) {

@@ -1,3 +1,4 @@
+using CvManager.Common.Pagination;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Service;
@@ -21,20 +22,30 @@ public class CvController : ControllerBase
     }
 
     [HttpGet]
-    public List<CvResponse> ListCvs([FromQuery] long? ownerUserId, [FromQuery] bool archived = false)
+    public PageResponse<CvResponse> ListCvs(
+        [FromQuery] long? ownerUserId,
+        [FromQuery] bool archived = false,
+        [FromQuery] int page = 1,
+        [FromQuery] int size = 10,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDirection = null)
     {
         var user = _currentUser.GetRequiredUser();
-        return _cvService.ListCvs(user.Id, user.Admin, ownerUserId, archived);
+        return _cvService.ListCvs(user.Id, user.Admin, ownerUserId, archived, new PageRequest(page, size, sortBy, sortDirection));
     }
 
     [HttpGet("search")]
-    public List<CvResponse> SearchCvs(
+    public PageResponse<CvResponse> SearchCvs(
         [FromQuery] string q,
         [FromQuery] long? ownerUserId,
-        [FromQuery] bool archived = false)
+        [FromQuery] bool archived = false,
+        [FromQuery] int page = 1,
+        [FromQuery] int size = 10,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDirection = null)
     {
         var user = _currentUser.GetRequiredUser();
-        return _cvService.SearchCvs(q, user.Id, user.Admin, ownerUserId, archived);
+        return _cvService.SearchCvsPage(q, user.Id, user.Admin, ownerUserId, archived, new PageRequest(page, size, sortBy, sortDirection));
     }
 
     [HttpGet("{id}")]

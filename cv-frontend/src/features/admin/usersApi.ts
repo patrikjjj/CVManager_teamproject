@@ -26,8 +26,17 @@ export type UpdateUserRolesRequest = {
   roles: string[];
 };
 
-export function listUsers() {
-  return apiRequest<User[]>('/api/users');
+type PageResponse<T> = {
+  items: T[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+};
+
+export async function listUsers() {
+  const response = await apiRequest<PageResponse<User>>('/api/users');
+  return response.items;
 }
 
 export function createUser(request: CreateUserRequest) {

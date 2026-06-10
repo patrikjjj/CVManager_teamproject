@@ -5,6 +5,7 @@ using CvManager.Admin.Service;
 using CvManager.Ai.Model;
 using CvManager.Ai.Service;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Pagination;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
@@ -12,7 +13,9 @@ using CvManager.Cvs.Model;
 using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
+using CvManager.Users.Service;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -32,7 +35,12 @@ public class CvOwnershipTests
     {
         var harness = CreateHarness();
 
-        var cvs = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var cvs = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items;
         var cv = harness.CvService.GetCv(1, AliceId, requesterIsAdmin: false);
         var updated = harness.CvService.UpdateCv(1, new CvUpdateRequest("Alice Updated CV"), AliceId, requesterIsAdmin: false);
 
@@ -97,7 +105,12 @@ public class CvOwnershipTests
     {
         var harness = CreateHarness();
 
-        var cvs = harness.CvService.ListCvs(AdminId, requesterIsAdmin: true, ownerUserId: null, archived: false);
+        var cvs = harness.CvService.ListCvs(
+            AdminId,
+            requesterIsAdmin: true,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items;
         var bobCv = harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true);
         var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true);
         var created = harness.CvService.CreateCv(
@@ -118,15 +131,141 @@ public class CvOwnershipTests
 
         harness.CvService.ArchiveCv(1, AliceId, requesterIsAdmin: false);
 
-        var active = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
-        var archived = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: true);
+        var active = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items;
+        var archived = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: true,
+            new PageRequest()).Items;
         Assert.Empty(active);
         Assert.Single(archived);
         Assert.True(archived[0].IsArchived);
 
         harness.CvService.RestoreCv(1, AliceId, requesterIsAdmin: false);
-        var restored = harness.CvService.ListCvs(AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var restored = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items;
         Assert.Single(restored);
+    }
+
+    [Fact]
+    public void CvListReturnsRequestedPageWithMetadata()
+    {
+        var harness = CreateHarness();
+        AddCv(harness.DbContext, AliceId, "Alice Alpha CV", "uploads/alice-alpha.html", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Alice Beta CV", "uploads/alice-beta.html", DateTime.Now.AddMinutes(2));
+
+        var page = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest(Page: 2, Size: 1));
+
+        Assert.Equal(2, page.Page);
+        Assert.Equal(1, page.Size);
+        Assert.Equal(3, page.TotalItems);
+        Assert.Equal(3, page.TotalPages);
+        Assert.Single(page.Items);
+    }
+
+    [Fact]
+    public void CvSearchStaysScopedAndPaginatesResults()
+    {
+        var harness = CreateHarness();
+        AddCv(harness.DbContext, AliceId, "Shared Search One", "uploads/shared-one.html", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Shared Search Two", "uploads/shared-two.html", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, BobId, "Shared Search Bob", "uploads/shared-bob.html", DateTime.Now.AddMinutes(3));
+
+        var page = harness.CvService.SearchCvsPage(
+            "Shared Search",
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest(Page: 1, Size: 1, SortBy: "title", SortDirection: "asc"));
+
+        Assert.Equal(2, page.TotalItems);
+        Assert.Equal(2, page.TotalPages);
+        Assert.Single(page.Items);
+        Assert.Equal(AliceId, page.Items[0].OwnerUserId);
+        Assert.Equal("Shared Search One", page.Items[0].Title);
+    }
+
+    [Fact]
+    public void CvSortingIsAppliedBeforePagination()
+    {
+        var harness = CreateHarness();
+        AddCv(harness.DbContext, AliceId, "Charlie CV", "uploads/charlie.html", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Bravo CV", "uploads/bravo.html", DateTime.Now.AddMinutes(2));
+
+        var page = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest(Page: 2, Size: 1, SortBy: "title", SortDirection: "asc"));
+
+        Assert.Equal("Bravo CV", page.Items.Single().Title);
+    }
+
+    [Fact]
+    public void UserListReturnsPagedSortedResults()
+    {
+        var harness = CreateHarness();
+
+        var page = harness.UserService.ListUsers(new PageRequest(
+            Page: 1,
+            Size: 2,
+            SortBy: "email",
+            SortDirection: "desc"));
+
+        Assert.Equal(1, page.Page);
+        Assert.Equal(2, page.Size);
+        Assert.Equal(3, page.TotalItems);
+        Assert.Equal(2, page.TotalPages);
+        Assert.Collection(
+            page.Items,
+            user => Assert.Equal("bob@example.com", user.Email),
+            user => Assert.Equal("alice@example.com", user.Email));
+    }
+
+    [Fact]
+    public void InvalidPaginationAndSortInputIsRejected()
+    {
+        var harness = CreateHarness();
+
+        Assert.Equal(
+            "PAGINATION_PAGE_INVALID",
+            Assert.Throws<BadRequestException>(() => harness.CvService.ListCvs(
+                AliceId,
+                requesterIsAdmin: false,
+                ownerUserId: null,
+                archived: false,
+                new PageRequest(Page: 0))).Code);
+        Assert.Equal(
+            "PAGINATION_SIZE_INVALID",
+            Assert.Throws<BadRequestException>(() => harness.UserService.ListUsers(new PageRequest(Size: 101))).Code);
+        Assert.Equal(
+            "PAGINATION_SORT_FIELD_INVALID",
+            Assert.Throws<BadRequestException>(() => harness.CvService.ListCvs(
+                AliceId,
+                requesterIsAdmin: false,
+                ownerUserId: null,
+                archived: false,
+                new PageRequest(SortBy: "passwordHash"))).Code);
+        Assert.Equal(
+            "PAGINATION_SORT_DIRECTION_INVALID",
+            Assert.Throws<BadRequestException>(() => harness.UserService.ListUsers(new PageRequest(SortDirection: "sideways"))).Code);
     }
 
     [Fact]
@@ -285,7 +424,12 @@ public class CvOwnershipTests
         var appSettingsService = new AppSettingsService(dbContext);
         var cvService = new CvService(dbContext, new CvMapper(), appSettingsService);
         var aiService = new AiApplicationService(cvService, new FixedAiService(), dbContext, appSettingsService);
-        return new TestHarness(dbContext, cvService, aiService, appSettingsService);
+        var currentUser = new CurrentUser(AdminId, "admin@example.com", "Admin User", Admin: true);
+        var userService = new UserService(
+            dbContext,
+            new PasswordHasher<UserAccount>(),
+            new FixedCurrentUserAccessor(currentUser));
+        return new TestHarness(dbContext, cvService, aiService, appSettingsService, userService);
     }
 
     private static void Seed(AppDbContext dbContext)
@@ -312,14 +456,45 @@ public class CvOwnershipTests
         dbContext.SaveChanges();
     }
 
+    private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, string path, DateTime updatedAt)
+    {
+        var owner = dbContext.Users.Single(user => user.Id == ownerUserId);
+        dbContext.Cvs.Add(new Cv
+        {
+            Owner = owner,
+            OwnerUserId = owner.Id,
+            Title = title,
+            UploadedHtmlFilePath = path,
+            CreatedAt = updatedAt,
+            UpdatedAt = updatedAt
+        });
+        dbContext.SaveChanges();
+    }
+
     private sealed record TestHarness(
         AppDbContext DbContext,
         CvService CvService,
         AiApplicationService AiService,
-        AppSettingsService AppSettingsService);
+        AppSettingsService AppSettingsService,
+        UserService UserService);
 
     private sealed class FixedAiService : IAiService
     {
         public string Suggest(AiActionType actionType, string input) => "Fixed suggestion";
+    }
+
+    private sealed class FixedCurrentUserAccessor : ICurrentUserAccessor
+    {
+        private readonly CurrentUser _currentUser;
+
+        public FixedCurrentUserAccessor(CurrentUser currentUser)
+        {
+            _currentUser = currentUser;
+        }
+
+        public CurrentUser GetRequiredUser()
+        {
+            return _currentUser;
+        }
     }
 }

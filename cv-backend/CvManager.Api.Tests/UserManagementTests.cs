@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Pagination;
 using CvManager.Common.Security;
 using CvManager.Data;
 using CvManager.Users.Controller;
@@ -24,7 +25,7 @@ public class UserManagementTests
     {
         var harness = CreateHarness();
 
-        var users = harness.UserService.ListUsers();
+        var users = harness.UserService.ListUsers(new PageRequest()).Items;
 
         Assert.Equal(3, users.Count);
         Assert.Contains(users, user => user.Email == "admin@example.com" && user.Roles.Contains(AppRoles.Admin));

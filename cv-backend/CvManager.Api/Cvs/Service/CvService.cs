@@ -1,5 +1,6 @@
 using CvManager.Admin.Service;
 using CvManager.Common.Exceptions;
+using CvManager.Common.Pagination;
 using CvManager.Common.Security;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
@@ -25,14 +26,16 @@ public class CvService
         _appSettingsService = appSettingsService;
     }
 
-    public List<CvResponse> ListCvs(long requesterUserId, bool requesterIsAdmin, long? ownerUserId, bool archived)
+    public PageResponse<CvResponse> ListCvs(
+        long requesterUserId,
+        bool requesterIsAdmin,
+        long? ownerUserId,
+        bool archived,
+        PageRequest pageRequest)
     {
         var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
-        return FilterCvs(scopedOwnerUserId, archived)
-            .OrderByDescending(cv => cv.UpdatedAt)
-            .ToList()
-            .Select(_cvMapper.ToResponse)
-            .ToList();
+        var query = FilterCvs(scopedOwnerUserId, archived);
+        return PageCvs(query, pageRequest);
     }
 
     public CvResponse GetCv(long id, long requesterUserId, bool requesterIsAdmin)
@@ -45,24 +48,47 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin,
         long? ownerUserId,
-        bool archived)
+        bool archived,
+        PageRequest? pageRequest = null)
     {
         var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
 
         if (string.IsNullOrWhiteSpace(q))
         {
-            return ListCvs(requesterUserId, requesterIsAdmin, scopedOwnerUserId, archived);
+            return ListCvs(requesterUserId, requesterIsAdmin, scopedOwnerUserId, archived, pageRequest ?? new PageRequest()).Items.ToList();
         }
 
         var term = q.Trim().ToLower();
-        return FilterCvs(scopedOwnerUserId, archived)
+        var page = PageCvs(FilterCvs(scopedOwnerUserId, archived)
             .Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term))
-            .OrderByDescending(cv => cv.UpdatedAt)
-            .ToList()
-            .Select(_cvMapper.ToResponse)
-            .ToList();
+                || cv.Owner.DisplayName.ToLower().Contains(term)
+                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term))), pageRequest ?? new PageRequest());
+
+        return page.Items.ToList();
+    }
+
+    public PageResponse<CvResponse> SearchCvsPage(
+        string? q,
+        long requesterUserId,
+        bool requesterIsAdmin,
+        long? ownerUserId,
+        bool archived,
+        PageRequest pageRequest)
+    {
+        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+        var query = FilterCvs(scopedOwnerUserId, archived);
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim().ToLower();
+            query = query.Where(cv => cv.Title.ToLower().Contains(term)
+                || cv.Owner.Email.ToLower().Contains(term)
+                || cv.Owner.DisplayName.ToLower().Contains(term)
+                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term)));
+        }
+
+        return PageCvs(query, pageRequest);
     }
 
     public CvResponse CreateCv(CvCreateRequest request, long requesterUserId, bool requesterIsAdmin)
@@ -158,6 +184,48 @@ public class CvService
         }
 
         return query;
+    }
+
+    private PageResponse<CvResponse> PageCvs(IQueryable<Cv> query, PageRequest pageRequest)
+    {
+        var normalized = pageRequest.Normalize("updatedAt", "desc");
+        var totalItems = query.LongCount();
+        var cvs = ApplyCvSorting(query, normalized)
+            .Skip((normalized.Page - 1) * normalized.Size)
+            .Take(normalized.Size)
+            .ToList();
+
+        return new PageResponse<CvResponse>(
+            cvs.Select(_cvMapper.ToResponse).ToList(),
+            normalized.Page,
+            normalized.Size,
+            totalItems,
+            CalculateTotalPages(totalItems, normalized.Size));
+    }
+
+    private static IOrderedQueryable<Cv> ApplyCvSorting(IQueryable<Cv> query, NormalizedPageRequest pageRequest)
+    {
+        return pageRequest.SortBy.ToLowerInvariant() switch
+        {
+            "title" => pageRequest.Descending
+                ? query.OrderByDescending(cv => cv.Title).ThenByDescending(cv => cv.Id)
+                : query.OrderBy(cv => cv.Title).ThenBy(cv => cv.Id),
+            "owneremail" => pageRequest.Descending
+                ? query.OrderByDescending(cv => cv.Owner.Email).ThenByDescending(cv => cv.Id)
+                : query.OrderBy(cv => cv.Owner.Email).ThenBy(cv => cv.Id),
+            "createdat" => pageRequest.Descending
+                ? query.OrderByDescending(cv => cv.CreatedAt).ThenByDescending(cv => cv.Id)
+                : query.OrderBy(cv => cv.CreatedAt).ThenBy(cv => cv.Id),
+            "updatedat" => pageRequest.Descending
+                ? query.OrderByDescending(cv => cv.UpdatedAt).ThenByDescending(cv => cv.Id)
+                : query.OrderBy(cv => cv.UpdatedAt).ThenBy(cv => cv.Id),
+            _ => throw new BadRequestException("Unsupported CV sort field", "PAGINATION_SORT_FIELD_INVALID")
+        };
+    }
+
+    private static int CalculateTotalPages(long totalItems, int size)
+    {
+        return totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)size);
     }
 
     private void EnsureCvLimitAllows(long ownerUserId)

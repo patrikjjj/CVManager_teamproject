@@ -1,14 +1,25 @@
 import { Link } from 'react-router-dom';
 import { formatDateTime } from '../../../lib/formatters';
-import { Cv } from '../cvApi';
+import { Cv, CvSortBy, SortDirection } from '../cvApi';
 
 type CvTableProps = {
   cvs: Cv[];
+  sortBy: CvSortBy;
+  sortDirection: SortDirection;
+  onSortChange: (sortBy: CvSortBy) => void;
 };
 
-export function CvTable({ cvs }: CvTableProps) {
+export function CvTable({ cvs, sortBy, sortDirection, onSortChange }: CvTableProps) {
   if (cvs.length === 0) {
     return <p className="muted">No CVs found.</p>;
+  }
+
+  function sortLabel(field: CvSortBy, label: string) {
+    if (sortBy !== field) {
+      return label;
+    }
+
+    return `${label} ${sortDirection === 'asc' ? 'Asc' : 'Desc'}`;
   }
 
   return (
@@ -16,10 +27,22 @@ export function CvTable({ cvs }: CvTableProps) {
       <table>
         <thead>
           <tr>
-            <th>Title</th>
-            <th>Owner</th>
+            <th>
+              <button className="table-sort" type="button" onClick={() => onSortChange('title')}>
+                {sortLabel('title', 'Title')}
+              </button>
+            </th>
+            <th>
+              <button className="table-sort" type="button" onClick={() => onSortChange('ownerEmail')}>
+                {sortLabel('ownerEmail', 'Owner')}
+              </button>
+            </th>
             <th>Status</th>
-            <th>Updated</th>
+            <th>
+              <button className="table-sort" type="button" onClick={() => onSortChange('updatedAt')}>
+                {sortLabel('updatedAt', 'Updated')}
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>

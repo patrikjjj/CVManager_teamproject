@@ -1,3 +1,4 @@
+using CvManager.Common.Pagination;
 using CvManager.Users.Dto;
 using CvManager.Users.Service;
 using CvManager.Common.Security;
@@ -19,9 +20,13 @@ public class UserController : ControllerBase
     }
 
     [HttpGet]
-    public List<UserResponse> ListUsers()
+    public PageResponse<UserResponse> ListUsers(
+        [FromQuery] int page = 1,
+        [FromQuery] int size = 10,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDirection = null)
     {
-        return _userService.ListUsers();
+        return _userService.ListUsers(new PageRequest(page, size, sortBy, sortDirection));
     }
 
     [HttpGet("{id}")]

@@ -4,18 +4,17 @@ using CvManager.Admin.Service;
 using CvManager.Ai.Service;
 using CvManager.Auth.Service;
 using CvManager.Common.Exceptions;
-using CvManager.Common.Security;
 using CvManager.Common.Validation;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
 using CvManager.Users.Service;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-//using Microsoft.AspNetCore.Authentication;
 
 // The original schema uses "timestamp without time zone" columns; keep Npgsql lenient about DateTime kinds.
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -29,17 +28,11 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .UseLazyLoadingProxies()
     .UseNpgsql(connectionString));
 
-// Configuration blocks bound from the App settings (app.as-is / app.admin / app.cv).
-builder.Services.Configure<AsIsSecurityOptions>(builder.Configuration.GetSection(AsIsSecurityOptions.SectionName));
+// Configuration blocks bound from the App settings (app.admin / app.cv).
 builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminOptions.SectionName));
 builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(CvStorageOptions.SectionName));
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AsIsSecurityOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AdminOptions>>().Value);
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
-
-// Authorization (uncomment when CVM-002 ticket and token system is done)
-//builder.Services.AddAuthentication();
-//builder.Services.AddAuthorization();
 
 // Application services.
 builder.Services.AddScoped<AuthService>();
@@ -50,6 +43,25 @@ builder.Services.AddScoped<AiApplicationService>();
 builder.Services.AddScoped<AdminSettingsService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
 builder.Services.AddSingleton<IAiService, MockAiService>();
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "cv-manager-session";
+        options.Cookie.HttpOnly = true;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
+    });
+builder.Services.AddAuthorization();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -77,6 +89,7 @@ builder.Services.AddCors(options =>
         .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
         .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
         .AllowAnyHeader()
+        .AllowCredentials()
         .WithExposedHeaders("Content-Type"));
 });
 
@@ -92,8 +105,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("frontend");
-//app.UseAuthentication();
-//app.UseAuthorization();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

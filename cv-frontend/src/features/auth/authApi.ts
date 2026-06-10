@@ -9,13 +9,23 @@ export type LoginResponse = {
   userId: number;
   email: string;
   displayName: string;
+  admin: boolean;
   roles: string[];
-  token: string;
 };
 
 export function login(request: LoginRequest) {
   return apiRequest<LoginResponse>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(request)
+  });
+}
+
+export function getCurrentSession() {
+  return apiRequest<LoginResponse>('/api/auth/me');
+}
+
+export function logoutSession() {
+  return apiRequest<void>('/api/auth/logout', {
+    method: 'POST'
   });
 }

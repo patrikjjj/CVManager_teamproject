@@ -1,28 +1,26 @@
+using CvManager.Admin.Service;
 using CvManager.Auth.Dto;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
 using CvManager.Data;
 using CvManager.Users.Model;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace CvManager.Auth.Service;
 
 public class AuthService
 {
     private readonly AppDbContext _dbContext;
-    private readonly AsIsSecurityOptions _securityOptions;
     private readonly AdminOptions _adminOptions;
     private readonly IPasswordHasher<UserAccount> _passwordHasher;
 
     public AuthService(
         AppDbContext dbContext,
-        AsIsSecurityOptions securityOptions,
         AdminOptions adminOptions,
         IPasswordHasher<UserAccount> passwordHasher)
     {
         _dbContext = dbContext;
-        _securityOptions = securityOptions;
         _adminOptions = adminOptions;
         _passwordHasher = passwordHasher;
     }
@@ -41,9 +39,14 @@ public class AuthService
             throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
         }
 
-        var token = _securityOptions.DemoTokenPrefix + "-" + user.Id;
+        var admin = user.Admin || string.Equals(_adminOptions.Email, user.Email, StringComparison.OrdinalIgnoreCase);
         var roles = user.Roles.Select(role => role.Name).ToList();
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, roles, token);
+        if (admin && !roles.Contains(AppRoles.Admin))
+        {
+            roles.Add(AppRoles.Admin);
+        }
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
     private bool PasswordMatches(UserAccount user, string password)

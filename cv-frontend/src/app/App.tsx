@@ -1,37 +1,71 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { AUTH_CHANGED_EVENT, getCurrentUser, logout } from '../features/auth/authStore';
+import { getCurrentSession, logoutSession } from '../features/auth/authApi';
+import { AUTH_CHANGED_EVENT, clearCurrentUser, getCurrentUser, logout, saveCurrentUser } from '../features/auth/authStore';
 import { Roles } from '../features/auth/roles';
+import { LoadingState } from '../components/LoadingState';
 
-
+const navItems = [
+  { to: '/', label: 'CVs', adminOnly: false },
+  { to: '/upload', label: 'Upload', adminOnly: false },
+  { to: '/admin/settings', label: 'Settings', adminOnly: true }
+];
 
 export function App() {
   const navigate = useNavigate();
   const [user, setUser] = useState(getCurrentUser());
-  const navItems = [
-    { to: '/', label: 'CVs' },
-    { to: '/upload', label: 'Upload' },
-    ...(user?.roles?.includes(Roles.Admin) ? [{ to: '/admin/settings', label: 'Settings' }] : [])
-  ];
+  const [isBootstrapping, setIsBootstrapping] = useState(!getCurrentUser());
 
   useEffect(() => {
+    let active = true;
+
+    if (isBootstrapping) {
+      getCurrentSession()
+        .then((sessionUser) => {
+          if (active) {
+            saveCurrentUser(sessionUser);
+            setUser(sessionUser);
+            setIsBootstrapping(false);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            clearCurrentUser();
+            setUser(null);
+            setIsBootstrapping(false);
+          }
+        });
+    }
+
     function handleAuthChanged() {
-      setUser(getCurrentUser());
+      if (active) {
+        setUser(getCurrentUser());
+      }
     }
 
     window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-    window.addEventListener('storage', handleAuthChanged);
-
     return () => {
+      active = false;
       window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-      window.removeEventListener('storage', handleAuthChanged);
     };
-  }, []);
+  }, [isBootstrapping]);
 
-  function handleLogout() {
-    logout();
-    navigate('/login');
+  async function handleLogout() {
+    try {
+      await logoutSession();
+    } finally {
+      logout();
+      navigate('/login');
+    }
   }
+
+  if (isBootstrapping) {
+    return <LoadingState />;
+  }
+
+  const visibleNavItems = user
+    ? navItems.filter((item) => !item.adminOnly || user.roles?.includes(Roles.Admin))
+    : [];
 
   return (
     <div className="app-shell">
@@ -42,7 +76,7 @@ export function App() {
         </div>
 
         <nav className="nav-list" aria-label="Main navigation">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

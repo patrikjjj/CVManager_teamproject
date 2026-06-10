@@ -1,11 +1,13 @@
 using CvManager.Ai.Dto;
 using CvManager.Ai.Service;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CvManager.Ai.Controller;
 
 [ApiController]
 [Route("api/cvs/{cvId}/ai-actions")]
+[Authorize]
 public class AiController : ControllerBase
 {
     private readonly AiApplicationService _aiApplicationService;

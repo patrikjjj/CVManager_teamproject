@@ -1,5 +1,4 @@
-import { apiRequest, API_BASE_URL } from '../../app/apiClient';
-import { getAuthToken } from '../auth/authStore';
+import { apiRequest, apiRequestText, API_BASE_URL } from '../../app/apiClient';
 
 export type Cv = {
   id: number;
@@ -28,16 +27,7 @@ export function getCvHtmlUrl(id: number | string) {
 }
 
 export async function getCvHtml(id: number | string) {
-  const token = getAuthToken();
-  const response = await fetch(getCvHtmlUrl(id), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
-  });
-
-  if (!response.ok) {
-    throw new Error(`Could not load uploaded HTML: ${response.status}`);
-  }
-
-  return response.text();
+  return apiRequestText(`/api/cvs/${id}/html`);
 }
 
 export function uploadCv(formData: FormData) {

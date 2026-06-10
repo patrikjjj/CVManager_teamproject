@@ -12,7 +12,9 @@ public class Cv
 
     public string Title { get; set; } = string.Empty;
 
-    public string UploadedHtmlFilePath { get; set; } = string.Empty;
+    public string? UploadedHtmlFilePath { get; set; }
+
+    public string Content { get; set; } = "{}";
 
     public bool IsArchived { get; set; }
 

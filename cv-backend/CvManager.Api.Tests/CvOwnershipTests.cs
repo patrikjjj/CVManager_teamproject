@@ -64,7 +64,7 @@ public class CvOwnershipTests
 
         // Alice asks to create a CV owned by Bob; the service forces ownership to her.
         var created = harness.CvService.CreateCv(
-            new CvCreateRequest(BobId, "Sneaky CV", "uploads/sneaky.html"),
+            new CvCreateRequest("Sneaky CV", BobId, null),
             AliceId,
             requesterIsAdmin: false);
 
@@ -80,7 +80,7 @@ public class CvOwnershipTests
         var bobCv = harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true);
         var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true);
         var created = harness.CvService.CreateCv(
-            new CvCreateRequest(BobId, "Bob Extra CV", "uploads/bob-extra.html"),
+            new CvCreateRequest("Bob Extra CV", BobId, null),
             AdminId,
             requesterIsAdmin: true);
 
@@ -131,26 +131,18 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void ReadingCvWhosePathEscapesUploadDirIsRejected()
+    public void UpdateCvContentSavesStructuredData()
     {
         var harness = CreateHarness();
-        var outsideFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-secret.html");
-        File.WriteAllText(outsideFile, "<html><body>host secret</body></html>");
-        try
-        {
-            var cv = harness.DbContext.Cvs.First(candidate => candidate.Id == 1);
-            cv.UploadedHtmlFilePath = outsideFile;
-            harness.DbContext.SaveChanges();
+        var content = new CvContent(
+            new PersonalDetails("Alice Smith", "alice@example.com", null, null),
+            "A motivated developer.",
+            null, null, null, null, null);
 
-            var exception = Assert.Throws<NotFoundException>(
-                () => harness.CvService.GetUploadedHtml(1, AdminId, requesterIsAdmin: true));
+        var updated = harness.CvService.UpdateCvContent(1, content, AliceId, requesterIsAdmin: false);
 
-            Assert.Equal("CV_FILE_NOT_FOUND", exception.Code);
-        }
-        finally
-        {
-            File.Delete(outsideFile);
-        }
+        Assert.Equal("Alice Smith", updated.Content?.PersonalDetails?.FullName);
+        Assert.Equal("A motivated developer.", updated.Content?.Summary);
     }
 
     [Fact]
@@ -176,74 +168,25 @@ public class CvOwnershipTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var dbContext = new AppDbContext(options);
-        var fileDirectory = Path.Combine(AppContext.BaseDirectory, "cv-test-files", Guid.NewGuid().ToString());
-        Directory.CreateDirectory(fileDirectory);
-        var aliceFile = Path.Combine(fileDirectory, "alice-cv.html");
-        var bobFile = Path.Combine(fileDirectory, "bob-cv.html");
-        File.WriteAllText(aliceFile, "<html><body>Alice CV</body></html>");
-        File.WriteAllText(bobFile, "<html><body>Bob CV</body></html>");
 
-        Seed(dbContext, aliceFile, bobFile);
+        Seed(dbContext);
 
-        var cvService = new CvService(
-            dbContext,
-            new CvMapper(),
-            new CvStorageOptions { UploadDir = fileDirectory });
-
+        var cvService = new CvService(dbContext, new CvMapper());
         var aiService = new AiApplicationService(cvService, new FixedAiService(), dbContext);
-        return new TestHarness(dbContext, cvService, aiService, aliceFile, bobFile);
+        return new TestHarness(dbContext, cvService, aiService);
     }
 
-    private static void Seed(AppDbContext dbContext, string aliceFile, string bobFile)
+    private static void Seed(AppDbContext dbContext)
     {
         var now = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
-        var admin = new UserAccount
-        {
-            Id = AdminId,
-            Email = "admin@example.com",
-            DisplayName = "Admin User",
-            PasswordHash = "hash",
-            CreatedAt = now
-        };
-        var alice = new UserAccount
-        {
-            Id = AliceId,
-            Email = "alice@example.com",
-            DisplayName = "Alice Student",
-            PasswordHash = "hash",
-            CreatedAt = now
-        };
-        var bob = new UserAccount
-        {
-            Id = BobId,
-            Email = "bob@example.com",
-            DisplayName = "Bob Student",
-            PasswordHash = "hash",
-            CreatedAt = now
-        };
+        var admin = new UserAccount { Id = AdminId, Email = "admin@example.com", DisplayName = "Admin User", PasswordHash = "hash", CreatedAt = now };
+        var alice = new UserAccount { Id = AliceId, Email = "alice@example.com", DisplayName = "Alice Student", PasswordHash = "hash", CreatedAt = now };
+        var bob = new UserAccount { Id = BobId, Email = "bob@example.com", DisplayName = "Bob Student", PasswordHash = "hash", CreatedAt = now };
 
         dbContext.Users.AddRange(admin, alice, bob);
         dbContext.Cvs.AddRange(
-            new Cv
-            {
-                Id = 1,
-                Owner = alice,
-                OwnerUserId = alice.Id,
-                Title = "Alice Demo CV",
-                UploadedHtmlFilePath = aliceFile,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Cv
-            {
-                Id = 2,
-                Owner = bob,
-                OwnerUserId = bob.Id,
-                Title = "Bob Demo CV",
-                UploadedHtmlFilePath = bobFile,
-                CreatedAt = now,
-                UpdatedAt = now
-            });
+            new Cv { Id = 1, Owner = alice, OwnerUserId = alice.Id, Title = "Alice Demo CV", CreatedAt = now, UpdatedAt = now },
+            new Cv { Id = 2, Owner = bob, OwnerUserId = bob.Id, Title = "Bob Demo CV", CreatedAt = now, UpdatedAt = now });
         dbContext.AiSuggestions.Add(new AiSuggestion
         {
             Id = 1,
@@ -260,15 +203,10 @@ public class CvOwnershipTests
     private sealed record TestHarness(
         AppDbContext DbContext,
         CvService CvService,
-        AiApplicationService AiService,
-        string AliceFile,
-        string BobFile);
+        AiApplicationService AiService);
 
     private sealed class FixedAiService : IAiService
     {
-        public string Suggest(AiActionType actionType, string input)
-        {
-            return "Fixed suggestion";
-        }
+        public string Suggest(AiActionType actionType, string input) => "Fixed suggestion";
     }
 }

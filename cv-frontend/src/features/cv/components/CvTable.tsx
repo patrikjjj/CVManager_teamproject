@@ -19,7 +19,6 @@ export function CvTable({ cvs }: CvTableProps) {
             <th>Title</th>
             <th>Owner</th>
             <th>Status</th>
-            <th>File</th>
             <th>Updated</th>
           </tr>
         </thead>
@@ -31,7 +30,6 @@ export function CvTable({ cvs }: CvTableProps) {
               </td>
               <td>{cv.ownerEmail}</td>
               <td>{cv.isArchived ? 'Archived' : 'Active'}</td>
-              <td>{cv.uploadedHtmlFilePath}</td>
               <td>{formatDateTime(cv.updatedAt)}</td>
             </tr>
           ))}

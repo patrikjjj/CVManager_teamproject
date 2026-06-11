@@ -860,10 +860,10 @@ export function CvEditPage() {
                     <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
                   </FormField>
                   <FormField label="Start year" htmlFor={`edu-start-${i}`}>
-                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} placeholder="2020" />
+                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })} placeholder="2020" />
                   </FormField>
                   <FormField label="End year" htmlFor={`edu-end-${i}`}>
-                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} placeholder="2024" />
+                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: e.target.value || undefined })} placeholder="2024" />
                   </FormField>
                 </div>
               </>

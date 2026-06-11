@@ -345,7 +345,7 @@ public class CvOwnershipTests
     {
         var harness = CreateHarness();
         var content = new CvContent(
-            new PersonalDetails("Alice Smith", "alice@example.com", null, null),
+            new PersonalDetails("Alice Smith", "alice@example.com", "555-0100", "Tallinn"),
             "A motivated developer.",
             null, null, null, null, null);
 
@@ -360,7 +360,7 @@ public class CvOwnershipTests
     {
         var harness = CreateHarness();
         var content = new CvContent(
-            new PersonalDetails("<b>Alice</b>", "alice@example.com", null, null),
+            new PersonalDetails("<b>Alice</b>", "alice@example.com", "555-0100", "Tallinn"),
             "<script>alert('x')</script>",
             null, null, null, null, null);
 
@@ -398,7 +398,7 @@ public class CvOwnershipTests
             1,
             new EducationSectionRequest(new List<EducationEntry>
             {
-                new("New School", "MSc", "Software Engineering", 2022, 2024)
+                new("New School", "Master", "Software Engineering", "2022", "Present")
             }),
             AliceId,
             requesterIsAdmin: false);
@@ -661,7 +661,7 @@ public class CvOwnershipTests
             "Original summary",
             new List<EducationEntry>
             {
-                new("University", "BSc", "Computer Science", 2018, 2021)
+                new("University", "Bachelor", "Computer Science", "2018", "2021")
             },
             new List<WorkEntry>
             {

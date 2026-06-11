@@ -11,8 +11,8 @@ export type EducationEntry = {
   institution?: string;
   degree?: string;
   field?: string;
-  startYear?: number;
-  endYear?: number;
+  startYear?: string;
+  endYear?: string;
 };
 
 export type WorkEntry = {

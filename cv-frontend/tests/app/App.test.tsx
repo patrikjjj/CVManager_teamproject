@@ -87,6 +87,20 @@ describe('App navigation', () => {
     expect(nav.queryByRole('link', { name: /Admin panel/ })).not.toBeInTheDocument();
   });
 
+  it('links a regular user name to profile settings', async () => {
+    getCurrentUserMock.mockReturnValue(regularUser);
+    renderApp();
+
+    expect(await screen.findByRole('link', { name: /Alice alice@example.com/ })).toHaveAttribute('href', '/profile');
+  });
+
+  it('links an admin name to profile settings', async () => {
+    getCurrentUserMock.mockReturnValue(adminUser);
+    renderApp();
+
+    expect(await screen.findByRole('link', { name: /Admin admin@example.com/ })).toHaveAttribute('href', '/profile');
+  });
+
   it('hides the CV/admin navigation when no user is signed in', async () => {
     getCurrentUserMock.mockReturnValue(null);
     // With no cached user the shell bootstraps from the session endpoint, which

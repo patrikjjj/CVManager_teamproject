@@ -28,7 +28,7 @@ public class MockAiService : IAiService
                 {
                     entries = new[]
                     {
-                        new { institution = "University of Example", degree = "BSc", field = "Computer Science", startYear = 2020, endYear = 2024 },
+                        new { institution = "University of Example", degree = "Bachelor", field = "Computer Science", startYear = "2020", endYear = "2024" },
                     },
                 }));
             case AiActionType.IMPROVE_WORK_EXPERIENCE:
@@ -44,8 +44,8 @@ public class MockAiService : IAiService
                 {
                     entries = new[]
                     {
-                        new { name = "JavaScript", level = "Advanced" },
-                        new { name = "TypeScript", level = "Intermediate" },
+                        new { name = "JavaScript", level = "3 years" },
+                        new { name = "TypeScript", level = "2 years" },
                     },
                 }));
             default:

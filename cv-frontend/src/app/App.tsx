@@ -148,11 +148,13 @@ export function App() {
         <div className="main-topbar">
           {user ? (
             <div className="user-block">
-              <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
-              <span className="user-meta">
-                <strong>{user.displayName}</strong>
-                <span>{user.email}</span>
-              </span>
+              <NavLink to="/profile" className="user-profile-link">
+                <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
+                <span className="user-meta">
+                  <strong>{user.displayName}</strong>
+                  <span>{user.email}</span>
+                </span>
+              </NavLink>
               <button className="button secondary small" type="button" onClick={handleLogout} aria-label="Log out">
                 <Icon name="out" size={16} />
                 <span>Log out</span>

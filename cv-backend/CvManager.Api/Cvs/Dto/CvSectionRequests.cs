@@ -1,6 +1,12 @@
+using System.ComponentModel.DataAnnotations;
+using CvManager.Common.Validation;
+
 namespace CvManager.Cvs.Dto;
 
-public record SummarySectionRequest(string? Summary);
+public record SummarySectionRequest(
+	[NotBlank]
+	[MaxLength(5000)]
+	string? Summary);
 
 public record EducationSectionRequest(List<EducationEntry>? Education);
 

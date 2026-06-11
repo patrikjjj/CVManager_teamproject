@@ -5,9 +5,11 @@ namespace CvManager.Users.Dto;
 
 public record CreateUserRequest(
     [NotBlank]
+    [MaxLength(255)]
     [EmailAddress(ErrorMessage = "must be a well-formed email address")]
     string? Email,
     [NotBlank]
+    [MaxLength(255)]
     string? DisplayName,
     [NotBlank]
     [MinLength(6, ErrorMessage = "must be at least 6 characters")]

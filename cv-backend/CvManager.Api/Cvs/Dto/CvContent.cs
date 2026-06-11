@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using CvManager.Common.Validation;
 
 namespace CvManager.Cvs.Dto;
@@ -11,8 +12,10 @@ public record PersonalDetails(
     [MaxLength(255)]
     [EmailAddress(ErrorMessage = "must be a well-formed email address")]
     string? Email,
+    [NotBlank]
     [MaxLength(50)]
     string? Phone,
+    [NotBlank]
     [MaxLength(255)]
     string? Location);
 
@@ -26,8 +29,12 @@ public record EducationEntry(
     [NotBlank]
     [MaxLength(255)]
     string? Field,
-    int? StartYear,
-    int? EndYear);
+    [MaxLength(20)]
+    [property: JsonConverter(typeof(FlexibleStringJsonConverter))]
+    string? StartYear,
+    [MaxLength(20)]
+    [property: JsonConverter(typeof(FlexibleStringJsonConverter))]
+    string? EndYear);
 
 public record WorkEntry(
     [NotBlank]

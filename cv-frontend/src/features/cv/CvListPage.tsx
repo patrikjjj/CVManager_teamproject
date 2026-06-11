@@ -7,7 +7,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
-import { createCv, Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
+import { createCv, CvListItem, CvSortBy, deleteCv, getCv, listCvs, searchCvs, SortDirection } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
 
 const PAGE_SIZE = 10;
@@ -51,7 +51,7 @@ const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: 
 export function CvListPage() {
   const currentUser = getCurrentUser();
   const navigate = useNavigate();
-  const [cvs, setCvs] = useState<Cv[]>([]);
+  const [cvs, setCvs] = useState<CvListItem[]>([]);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
@@ -150,7 +150,7 @@ export function CvListPage() {
     return () => window.removeEventListener('click', close);
   }, [openMenu]);
 
-  async function handleDelete(cv: Cv) {
+  async function handleDelete(cv: CvListItem) {
     setOpenMenu(null);
     if (!window.confirm(`Permanently delete "${cv.title}"?`)) return;
     setError('');
@@ -162,12 +162,12 @@ export function CvListPage() {
     }
   }
 
-  async function handleDownloadPdf(cv: Cv) {
+  async function handleDownloadPdf(cv: CvListItem) {
     setOpenMenu(null);
     setDownloadingId(cv.id);
     setError('');
     try {
-      await downloadCvPdf(cv);
+      await downloadCvPdf(await getCv(cv.id));
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Download failed');
     } finally {
@@ -175,14 +175,15 @@ export function CvListPage() {
     }
   }
 
-  async function handleDuplicate(cv: Cv) {
+  async function handleDuplicate(cv: CvListItem) {
     setOpenMenu(null);
     setDuplicatingId(cv.id);
     setError('');
     try {
+      const source = await getCv(cv.id);
       await createCv({
         title: duplicateTitle(cv.title, cvs.map((item) => item.title)),
-        content: cv.content
+        content: source.content
       });
       await loadCvs(1);
       if (page !== 1) {

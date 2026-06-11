@@ -88,6 +88,40 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void SearchCvs_WithLikeWildcardCharacters_TreatsInputAsLiteralText()
+    {
+        var harness = CreateHarness();
+        var aliceCv = harness.DbContext.Cvs.First(cv => cv.Id == 1);
+        aliceCv.Title = @"Alice_100%\\CV";
+        harness.DbContext.SaveChanges();
+
+        var literalSearch = harness.CvService.SearchCvs(@"alice_100%\\cv", AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+        var wildcardOnlySearch = harness.CvService.SearchCvs("%_", AliceId, requesterIsAdmin: false, ownerUserId: null, archived: false);
+
+        var cv = Assert.Single(literalSearch);
+        Assert.Equal(1, cv.Id);
+        Assert.Empty(wildcardOnlySearch);
+    }
+
+    [Fact]
+    public void SearchCvsPage_WithInjectionLikeInput_DoesNotBypassFiltering()
+    {
+        var harness = CreateHarness();
+
+        var page = harness.CvService.SearchCvsPage(
+            "%' OR 1=1 --",
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest(Page: 1, Size: 10, SortBy: "updatedAt", SortDirection: "desc"));
+
+        Assert.Empty(page.Items);
+        Assert.Equal(0, page.TotalItems);
+        Assert.Equal(0, page.TotalPages);
+    }
+
+    [Fact]
     public void NonAdminCreateIsForcedToOwnAccount()
     {
         var harness = CreateHarness();

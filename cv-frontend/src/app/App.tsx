@@ -103,13 +103,13 @@ export function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand">
+        <NavLink to="/" className="brand" aria-label="Go to main page">
           <span className="logo-mark">CV</span>
           <span className="brand-text">
             <span className="brand-name">{runtimeSettings.applicationDisplayName}</span>
             <span className="brand-sub">Summer School</span>
           </span>
-        </div>
+        </NavLink>
 
         <nav className="nav-list" aria-label="Main navigation">
           {user ? (

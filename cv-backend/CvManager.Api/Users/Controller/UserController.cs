@@ -29,35 +29,10 @@ public class UserController : ControllerBase
         return _userService.ListUsers(new PageRequest(page, size, sortBy, sortDirection));
     }
 
-    [HttpGet("{id}")]
-    public UserResponse GetUser(long id)
-    {
-        return _userService.GetUser(id);
-    }
-
-    [HttpPost]
-    public UserResponse CreateUser([FromBody] CreateUserRequest request)
-    {
-        return _userService.CreateUser(request);
-    }
-
-    [HttpPut("{id}")]
-    public UserResponse UpdateUser(long id, [FromBody] UpdateUserRequest request)
-    {
-        return _userService.UpdateUser(id, request);
-    }
-
     [HttpPut("{id}/roles")]
     public UserResponse UpdateUserRoles(long id, [FromBody] UpdateUserRolesRequest request)
     {
         return _userService.UpdateUserRoles(id, request);
-    }
-
-    [HttpPut("{id}/password")]
-    public IActionResult ResetUserPassword(long id, [FromBody] ResetUserPasswordRequest request)
-    {
-        _userService.ResetUserPassword(id, request);
-        return NoContent();
     }
 
     [HttpDelete("{id}")]

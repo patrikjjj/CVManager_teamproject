@@ -30,7 +30,7 @@ public class AuthService
         var user = _dbContext.Users
             .Include(u => u.Roles)
             .AsNoTracking()
-            .FirstOrDefault(u => u.Email.ToLower() == email.ToLower())
+            .FirstOrDefault(u => u.DeletedAt == null && u.Email.ToLower() == email.ToLower())
             ?? throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
 
         if (!PasswordMatches(user, request.Password ?? string.Empty))
@@ -38,12 +38,7 @@ public class AuthService
             throw new BadRequestException("Invalid email or password", "AUTH_INVALID");
         }
 
-        // Roles stored in the database are the single source of truth for
-        // authorization; the admin flag is derived from them.
-        var roles = user.Roles.Select(role => role.Name).ToList();
-        var admin = _adminAccessService.IsAdmin(user);
-
-        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
+        return ToLoginResponse(user);
     }
 
     public LoginResponse Register(RegisterRequest request)
@@ -79,6 +74,17 @@ public class AuthService
         return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 
+    public LoginResponse GetCurrentUser(long userId)
+    {
+        var user = _dbContext.Users
+            .Include(u => u.Roles)
+            .AsNoTracking()
+            .FirstOrDefault(u => u.Id == userId && u.DeletedAt == null)
+            ?? throw new UnauthorizedRequestException("Authentication is required", "AUTH_REQUIRED");
+
+        return ToLoginResponse(user);
+    }
+
     private bool PasswordMatches(UserAccount user, string password)
     {
         try
@@ -90,5 +96,14 @@ public class AuthService
         {
             return false;
         }
+    }
+
+    private LoginResponse ToLoginResponse(UserAccount user)
+    {
+        // Roles stored in the database are the single source of truth for authorization.
+        var roles = user.Roles.Select(role => role.Name).ToList();
+        var admin = _adminAccessService.IsAdmin(user);
+
+        return new LoginResponse(user.Id, user.Email, user.DisplayName, admin, roles);
     }
 }

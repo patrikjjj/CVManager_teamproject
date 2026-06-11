@@ -66,6 +66,21 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public void Login_WithSoftDeletedUser_ThrowsAuthInvalid()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        var user = AddUser(dbContext, "user@example.com", "Test User", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        user.DeletedAt = DateTime.Now;
+        dbContext.SaveChanges();
+        var service = CreateService(dbContext);
+
+        var exception = Assert.Throws<BadRequestException>(() =>
+            service.Login(new LoginRequest("user@example.com", "CorrectPassword123!")));
+
+        Assert.Equal("AUTH_INVALID", exception.Code);
+    }
+
+    [Fact]
     public void LoginResponse_DoesNotExposePasswordHash()
     {
         var exposedPasswordMember = typeof(LoginResponse)

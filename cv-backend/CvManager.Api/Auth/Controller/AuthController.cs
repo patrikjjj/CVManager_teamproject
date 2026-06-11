@@ -61,11 +61,7 @@ public class AuthController : ControllerBase
     public LoginResponse Me()
     {
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
-        var email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-        var displayName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
-        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToList();
-        var admin = roles.Contains(AppRoles.Admin);
-        return new LoginResponse(userId, email, displayName, admin, roles);
+        return _authService.GetCurrentUser(userId);
     }
 
     [HttpPost("logout")]

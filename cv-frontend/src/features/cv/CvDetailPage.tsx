@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
-import { PageHeader } from '../../components/PageHeader';
+import { Icon } from '../../components/Icon';
 import { AiActionPanel } from '../ai/AiActionPanel';
 import { Cv, CvContent, archiveCv, deleteCv, getCv, restoreCv } from './cvApi';
 
@@ -58,27 +58,37 @@ export function CvDetailPage() {
 
   return (
     <section className="page-section">
-      <PageHeader
-        title={cv.title}
-        description={`Owner: ${cv.ownerEmail} | ${cv.isArchived ? 'Archived' : 'Active'}`}
-        actions={
-          <>
-            <Link className="button secondary" to={`/cvs/${cv.id}/edit`}>Edit</Link>
-            {cv.isArchived ? (
-              <Button type="button" variant="secondary" onClick={handleRestore} disabled={runningAction === 'restore'}>
-                {runningAction === 'restore' ? 'Restoring...' : 'Restore'}
-              </Button>
-            ) : (
-              <Button type="button" variant="secondary" onClick={handleArchive} disabled={runningAction === 'archive'}>
-                {runningAction === 'archive' ? 'Archiving...' : 'Archive'}
-              </Button>
-            )}
-            <Button type="button" variant="secondary" onClick={handleDelete} disabled={runningAction === 'delete'}>
-              {runningAction === 'delete' ? 'Deleting...' : 'Delete'}
+      <header className="page-header">
+        <div>
+          <div className="crumbs">
+            <Link to="/">My CVs</Link>
+            <Icon name="chevR" size={11} strokeWidth={2.2} />
+            <span>{cv.title}</span>
+          </div>
+          <h2>{cv.title}</h2>
+          <div className="detail-meta">
+            <span className={`chip ${cv.isArchived ? '' : 'ok'}`}>{cv.isArchived ? 'Archived' : 'Active'}</span>
+            <span className="muted">Owner: {cv.ownerEmail}</span>
+          </div>
+        </div>
+        <div className="page-actions">
+          <Link className="button primary" to={`/cvs/${cv.id}/edit`}>
+            <Icon name="pen" size={15} /> Edit
+          </Link>
+          {cv.isArchived ? (
+            <Button type="button" variant="secondary" onClick={handleRestore} disabled={runningAction === 'restore'}>
+              {runningAction === 'restore' ? 'Restoring…' : 'Restore'}
             </Button>
-          </>
-        }
-      />
+          ) : (
+            <Button type="button" variant="secondary" onClick={handleArchive} disabled={runningAction === 'archive'}>
+              {runningAction === 'archive' ? 'Archiving…' : 'Archive'}
+            </Button>
+          )}
+          <Button type="button" variant="danger" onClick={handleDelete} disabled={runningAction === 'delete'}>
+            {runningAction === 'delete' ? 'Deleting…' : 'Delete'}
+          </Button>
+        </div>
+      </header>
 
       {actionError ? <ErrorMessage message={actionError} /> : null}
 

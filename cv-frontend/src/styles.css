@@ -631,6 +631,18 @@ tbody tr:hover td {
   align-items: start;
 }
 
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.detail-meta .muted {
+  margin: 0;
+}
+
 .cv-content {
   display: grid;
   gap: 22px;

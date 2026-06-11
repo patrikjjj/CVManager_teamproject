@@ -214,6 +214,25 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void CvListReturnsMetadataWithoutHeavyContent()
+    {
+        var harness = CreateHarness();
+        harness.CvService.UpdateCvContent(1, FullContent(), AliceId, requesterIsAdmin: false);
+
+        var page = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest());
+
+        var cv = Assert.Single(page.Items);
+        Assert.Equal(1, cv.Id);
+        Assert.Equal("Alice Demo CV", cv.Title);
+        Assert.Null(typeof(CvListItemResponse).GetProperty("Content"));
+    }
+
+    [Fact]
     public void CvSearchStaysScopedAndPaginatesResults()
     {
         var harness = CreateHarness();

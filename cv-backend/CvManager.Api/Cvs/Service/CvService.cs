@@ -27,7 +27,7 @@ public class CvService
         _appSettingsService = appSettingsService;
     }
 
-    public PageResponse<CvResponse> ListCvs(
+    public PageResponse<CvListItemResponse> ListCvs(
         long requesterUserId,
         bool requesterIsAdmin,
         long? ownerUserId,
@@ -44,7 +44,7 @@ public class CvService
         return _cvMapper.ToResponse(FindAccessibleCv(id, requesterUserId, requesterIsAdmin));
     }
 
-    public List<CvResponse> SearchCvs(
+    public List<CvListItemResponse> SearchCvs(
         string? q,
         long requesterUserId,
         bool requesterIsAdmin,
@@ -69,7 +69,7 @@ public class CvService
         return page.Items.ToList();
     }
 
-    public PageResponse<CvResponse> SearchCvsPage(
+    public PageResponse<CvListItemResponse> SearchCvsPage(
         string? q,
         long requesterUserId,
         bool requesterIsAdmin,
@@ -228,7 +228,7 @@ public class CvService
 
     private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)
     {
-        var query = _dbContext.Cvs.Include(cv => cv.Owner)
+        var query = _dbContext.Cvs.AsNoTracking()
             .Where(cv => cv.IsArchived == archived);
 
         if (ownerUserId.HasValue)
@@ -239,17 +239,25 @@ public class CvService
         return query;
     }
 
-    private PageResponse<CvResponse> PageCvs(IQueryable<Cv> query, PageRequest pageRequest)
+    private PageResponse<CvListItemResponse> PageCvs(IQueryable<Cv> query, PageRequest pageRequest)
     {
         var normalized = pageRequest.Normalize("updatedAt", "desc");
         var totalItems = query.LongCount();
         var cvs = ApplyCvSorting(query, normalized)
             .Skip((normalized.Page - 1) * normalized.Size)
             .Take(normalized.Size)
+            .Select(cv => new CvListItemResponse(
+                cv.Id,
+                cv.OwnerUserId,
+                cv.Owner.Email,
+                cv.Title,
+                cv.IsArchived,
+                cv.CreatedAt,
+                cv.UpdatedAt))
             .ToList();
 
-        return new PageResponse<CvResponse>(
-            cvs.Select(_cvMapper.ToResponse).ToList(),
+        return new PageResponse<CvListItemResponse>(
+            cvs,
             normalized.Page,
             normalized.Size,
             totalItems,

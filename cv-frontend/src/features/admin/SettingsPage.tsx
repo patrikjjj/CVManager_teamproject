@@ -4,7 +4,11 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
+import { AdminTabs } from './AdminTabs';
 import { AppSetting, listSettings, updateSetting } from './adminApi';
+
+const INTEGER_MIN = 1;
+const INTEGER_MAX = 100;
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<AppSetting[]>([]);
@@ -49,31 +53,58 @@ export function SettingsPage() {
     }
   }
 
-  function renderSettingInput(setting: AppSetting) {
+  function renderControl(setting: AppSetting) {
     const value = draftValues[setting.key] ?? setting.value;
 
     if (setting.valueType === 'boolean') {
+      const on = value === 'true';
       return (
-        <label className="toggle-control">
-          <input
-            type="checkbox"
-            aria-label={setting.displayName}
-            checked={value === 'true'}
-            onChange={(event) => updateDraft(setting, event.target.checked ? 'true' : 'false')}
-          />
-          <span>{value === 'true' ? 'Enabled' : 'Disabled'}</span>
-        </label>
+        <button
+          type="button"
+          className={`toggle${on ? ' on' : ''}`}
+          role="switch"
+          aria-checked={on}
+          aria-label={setting.displayName}
+          onClick={() => updateDraft(setting, on ? 'false' : 'true')}
+        >
+          <span className="toggle-knob" />
+        </button>
+      );
+    }
+
+    if (setting.valueType === 'integer') {
+      const current = Number(value) || INTEGER_MIN;
+      return (
+        <div className="stepper">
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`Decrease ${setting.displayName}`}
+            disabled={current <= INTEGER_MIN}
+            onClick={() => updateDraft(setting, String(Math.max(INTEGER_MIN, current - 1)))}
+          >
+            −
+          </button>
+          <span className="step-val">{current}</span>
+          <button
+            type="button"
+            className="step-btn"
+            aria-label={`Increase ${setting.displayName}`}
+            disabled={current >= INTEGER_MAX}
+            onClick={() => updateDraft(setting, String(Math.min(INTEGER_MAX, current + 1)))}
+          >
+            +
+          </button>
+        </div>
       );
     }
 
     return (
       <input
         className="text-input setting-input"
-        type={setting.valueType === 'integer' ? 'number' : 'text'}
+        type="text"
         aria-label={setting.displayName}
-        min={setting.valueType === 'integer' ? 1 : undefined}
-        max={setting.valueType === 'integer' ? 100 : undefined}
-        maxLength={setting.valueType === 'text' ? 80 : undefined}
+        maxLength={80}
         value={value}
         onChange={(event) => updateDraft(setting, event.target.value)}
       />
@@ -82,51 +113,42 @@ export function SettingsPage() {
 
   return (
     <section className="page-section">
-      <PageHeader
-        title="Admin Settings"
-        description="Manage application behavior available to administrators."
-      />
+      <PageHeader title="Admin" description="Workspace-wide settings. Admins only." />
+
+      <AdminTabs />
+
       {error ? <ErrorMessage message={error} /> : null}
       {notice ? <p className="notice-message">{notice}</p> : null}
+
       {loading ? (
         <LoadingState />
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Setting</th>
-                <th>Value</th>
-                <th>Description</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {settings.map((setting) => {
-                const draftValue = draftValues[setting.key] ?? setting.value;
-                const changed = draftValue !== setting.value;
-                const saving = savingKey === setting.key;
+        <div className="settings-card">
+          {settings.map((setting) => {
+            const draftValue = draftValues[setting.key] ?? setting.value;
+            const changed = draftValue !== setting.value;
+            const saving = savingKey === setting.key;
 
-                return (
-                  <tr key={setting.key}>
-                    <td>
-                      <div className="setting-name">
-                        <strong>{setting.displayName}</strong>
-                        <span>{setting.key}</span>
-                      </div>
-                    </td>
-                    <td>{renderSettingInput(setting)}</td>
-                    <td>{setting.description}</td>
-                    <td>
-                      <Button type="button" variant="secondary" disabled={!changed || saving} onClick={() => handleSave(setting)}>
-                        {saving ? 'Saving...' : 'Save'}
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+            return (
+              <div className="set-row" key={setting.key}>
+                <div className="set-info">
+                  <strong>{setting.displayName}</strong>
+                  <span>{setting.description}</span>
+                </div>
+                <div className="set-control">
+                  {renderControl(setting)}
+                  <Button
+                    type="button"
+                    variant={changed ? 'primary' : 'secondary'}
+                    disabled={!changed || saving}
+                    onClick={() => handleSave(setting)}
+                  >
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>

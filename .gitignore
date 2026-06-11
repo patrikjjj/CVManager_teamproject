@@ -36,3 +36,6 @@ Thumbs.db
 cv-backend/CvManager.Api/uploads/*
 !cv-backend/CvManager.Api/uploads/alice-cv.html
 !cv-backend/CvManager.Api/uploads/bob-cv.html
+
+# Design prototype folder
+/ui-ux-prototype

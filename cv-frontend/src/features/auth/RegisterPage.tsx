@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
+import { AuthLayout } from './AuthLayout';
 import { register } from './authApi';
 import { saveCurrentUser } from './authStore';
 
@@ -32,35 +33,37 @@ export function RegisterPage() {
   }
 
   return (
-    <section className="page-section narrow">
-      <PageHeader title="Create account" description="Register to start managing your CVs." />
-      <form className="form-stack" onSubmit={handleSubmit}>
-        <FormField label="Display name" htmlFor="displayName">
-          <TextInput
-            id="displayName"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-          />
-        </FormField>
-        <FormField label="Email" htmlFor="email">
-          <TextInput id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </FormField>
-        <FormField label="Password" htmlFor="password">
-          <TextInput
-            id="password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </FormField>
-        {error ? <ErrorMessage message={error} /> : null}
-        <Button type="submit" disabled={loading}>
-          {loading ? 'Creating account...' : 'Create account'}
-        </Button>
-      </form>
-      <p className="muted">
-        Already have an account? <Link to="/login">Log in</Link>
-      </p>
-    </section>
+    <AuthLayout>
+      <div className="auth-card">
+        <PageHeader title="Create your account" description="Register to start managing your CVs." />
+        <form className="form-stack" onSubmit={handleSubmit}>
+          <FormField label="Display name" htmlFor="displayName">
+            <TextInput
+              id="displayName"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </FormField>
+          <FormField label="Email" htmlFor="email">
+            <TextInput id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </FormField>
+          <FormField label="Password" htmlFor="password">
+            <TextInput
+              id="password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </FormField>
+          {error ? <ErrorMessage message={error} /> : null}
+          <Button type="submit" disabled={loading}>
+            {loading ? 'Creating account...' : 'Create account'}
+          </Button>
+        </form>
+        <p className="muted" style={{ textAlign: 'center' }}>
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
+      </div>
+    </AuthLayout>
   );
 }

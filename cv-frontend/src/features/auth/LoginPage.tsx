@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
+import { AuthLayout } from './AuthLayout';
 import { login } from './authApi';
 import { saveCurrentUser } from './authStore';
 
@@ -33,28 +34,30 @@ export function LoginPage() {
   }
 
   return (
-    <section className="page-section narrow">
-      <PageHeader title="Log in" description="Use one of the seeded demo users." />
-      <form className="form-stack" onSubmit={handleSubmit}>
-        <FormField label="Email" htmlFor="email">
-          <TextInput id="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </FormField>
-        <FormField label="Password" htmlFor="password">
-          <TextInput
-            id="password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </FormField>
-        {error ? <ErrorMessage message={error} /> : null}
-        <Button type="submit" disabled={loading}>
-          {loading ? 'Logging in...' : 'Log in'}
-        </Button>
-      </form>
-      <p className="muted">
-        Need an account? <Link to="/register">Register</Link>
-      </p>
-    </section>
+    <AuthLayout>
+      <div className="auth-card">
+        <PageHeader title="Welcome back" description="Sign in to manage your CVs." />
+        <form className="form-stack" onSubmit={handleSubmit}>
+          <FormField label="Email" htmlFor="email">
+            <TextInput id="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </FormField>
+          <FormField label="Password" htmlFor="password">
+            <TextInput
+              id="password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </FormField>
+          {error ? <ErrorMessage message={error} /> : null}
+          <Button type="submit" disabled={loading}>
+            {loading ? 'Logging in...' : 'Log in'}
+          </Button>
+        </form>
+        <p className="muted" style={{ textAlign: 'center' }}>
+          Need an account? <Link to="/register">Register</Link>
+        </p>
+      </div>
+    </AuthLayout>
   );
 }

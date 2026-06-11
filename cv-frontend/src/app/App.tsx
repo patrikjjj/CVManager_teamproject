@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentSession, logoutSession } from '../features/auth/authApi';
 import { AUTH_CHANGED_EVENT, clearCurrentUser, getCurrentUser, logout, saveCurrentUser } from '../features/auth/authStore';
 import { Roles } from '../features/auth/roles';
 import { LoadingState } from '../components/LoadingState';
+import { Icon } from '../components/Icon';
 import { APP_SETTINGS_CHANGED_EVENT, DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from './settingsApi';
 
-const navItems = [
-  { to: '/', label: 'CVs', adminOnly: false },
-  { to: '/upload', label: 'Upload', adminOnly: false },
-  { to: '/admin/users', label: 'Users', adminOnly: true },
-  { to: '/admin/settings', label: 'Settings', adminOnly: true }
-];
+function initialsFor(email: string) {
+  const name = email.split('@')[0] ?? '';
+  const parts = name.split(/[.\-_]+/).filter(Boolean);
+  const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : name.slice(0, 2);
+  return letters.toUpperCase() || '?';
+}
 
 export function App() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(getCurrentUser());
   const [isBootstrapping, setIsBootstrapping] = useState(!getCurrentUser());
   const [runtimeSettings, setRuntimeSettings] = useState(DEFAULT_RUNTIME_SETTINGS);
@@ -95,41 +97,59 @@ export function App() {
     return <LoadingState />;
   }
 
-  const visibleNavItems = user
-    ? navItems.filter((item) => !item.adminOnly || user.roles?.includes(Roles.Admin))
-    : [];
+  const isAdmin = Boolean(user?.roles?.includes(Roles.Admin));
+  const adminActive = location.pathname.startsWith('/admin');
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div>
-          <p className="eyebrow">Summer School</p>
-          <h1>{runtimeSettings.applicationDisplayName}</h1>
+        <div className="brand">
+          <span className="logo-mark">CV</span>
+          <span className="brand-text">
+            <span className="brand-name">{runtimeSettings.applicationDisplayName}</span>
+            <span className="brand-sub">Summer School</span>
+          </span>
         </div>
 
         <nav className="nav-list" aria-label="Main navigation">
-          {visibleNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {user ? (
+            <>
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+              >
+                <Icon name="doc" size={17} />
+                <span>{isAdmin ? 'CVs' : 'My CVs'}</span>
+              </NavLink>
+              {isAdmin ? (
+                <NavLink
+                  to="/admin/users"
+                  className={() => (adminActive ? 'nav-link active' : 'nav-link')}
+                >
+                  <Icon name="users" size={17} />
+                  <span>Admin panel</span>
+                </NavLink>
+              ) : null}
+            </>
+          ) : null}
         </nav>
 
         <div className="sidebar-footer">
           {user ? (
-            <>
-              <span>{user.email}</span>
-              <button className="link-button" type="button" onClick={handleLogout}>
-                Log out
+            <div className="user-block">
+              <span className="avatar">{initialsFor(user.email)}</span>
+              <span className="user-meta">
+                <span>{user.email}</span>
+              </span>
+              <button className="icon-button" type="button" onClick={handleLogout} title="Log out" aria-label="Log out">
+                <Icon name="out" size={16} />
               </button>
-            </>
+            </div>
           ) : (
             <NavLink to="/login" className="nav-link">
-              Log in
+              <Icon name="user" size={17} />
+              <span>Log in</span>
             </NavLink>
           )}
         </div>

@@ -1,4 +1,3 @@
-using CvManager.Admin.Controller;
 using CvManager.Admin.Dto;
 using CvManager.Admin.Model;
 using CvManager.Admin.Service;
@@ -14,8 +13,6 @@ using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
 using CvManager.Users.Service;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -135,27 +132,29 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCanManageAllCvs()
+    public void AdminCannotAccessCvs()
     {
         var harness = CreateHarness();
 
-        var cvs = harness.CvService.ListCvs(
+        var listException = Assert.Throws<ForbiddenException>(() => harness.CvService.ListCvs(
             AdminId,
             requesterIsAdmin: true,
             ownerUserId: null,
             archived: false,
-            new PageRequest()).Items;
-        var bobCv = harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true);
-        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true);
-        var created = harness.CvService.CreateCv(
+            new PageRequest()));
+        var getException = Assert.Throws<ForbiddenException>(() =>
+            harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true));
+        var updateException = Assert.Throws<ForbiddenException>(() =>
+            harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true));
+        var createException = Assert.Throws<ForbiddenException>(() => harness.CvService.CreateCv(
             new CvCreateRequest("Bob Extra CV", BobId, null),
             AdminId,
-            requesterIsAdmin: true);
+            requesterIsAdmin: true));
 
-        Assert.Equal(2, cvs.Count);
-        Assert.Equal(BobId, bobCv.OwnerUserId);
-        Assert.Equal("Bob Updated CV", updated.Title);
-        Assert.Equal(BobId, created.OwnerUserId);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", listException.Code);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", getException.Code);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", updateException.Code);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", createException.Code);
     }
 
     [Fact]
@@ -314,11 +313,11 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminDeleteRemovesCvAndItsSuggestions()
+    public void OwnerDeleteRemovesCvAndItsSuggestions()
     {
         var harness = CreateHarness();
 
-        harness.CvService.DeleteCv(2, AdminId, requesterIsAdmin: true);
+        harness.CvService.DeleteCv(2, BobId, requesterIsAdmin: false);
 
         Assert.False(harness.DbContext.Cvs.Any(cv => cv.Id == 2));
         Assert.False(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
@@ -497,25 +496,24 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCanUpdateCvSectionForAnyUser()
+    public void AdminCannotUpdateCvSectionForAnyUser()
     {
         var harness = CreateHarness();
 
-        var updated = harness.CvService.UpdateSkillsSection(
+        var exception = Assert.Throws<ForbiddenException>(() => harness.CvService.UpdateSkillsSection(
             2,
             new SkillsSectionRequest(new List<SkillEntry>
             {
                 new("SQL", "Advanced")
             }),
             AdminId,
-            requesterIsAdmin: true);
+            requesterIsAdmin: true));
 
-        Assert.Equal(BobId, updated.OwnerUserId);
-        Assert.Equal("SQL", updated.Content?.Skills?.Single().Name);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", exception.Code);
     }
 
     [Fact]
-    public async Task AiActionsRequireCvAccessAndAllowAdmin()
+    public async Task AiActionsRequireCvAccessAndBlockAdmin()
     {
         var harness = CreateHarness();
 
@@ -523,12 +521,13 @@ public class CvOwnershipTests
             () => harness.AiService.ListSuggestions(2, AliceId, requesterIsAdmin: false));
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
-        var suggestions = harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true);
-        var created = await harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true);
+        var adminListException = Assert.Throws<ForbiddenException>(
+            () => harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true));
+        var adminImproveException = await Assert.ThrowsAsync<ForbiddenException>(
+            () => harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true));
 
-        Assert.Single(suggestions);
-        Assert.Equal(2, suggestions[0].CvId);
-        Assert.Equal(2, created.CvId);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", adminListException.Code);
+        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", adminImproveException.Code);
     }
 
     [Fact]
@@ -538,13 +537,13 @@ public class CvOwnershipTests
         harness.AppSettingsService.UpdateSetting(AppSettingKeys.AiEnabled, new AppSettingUpdateRequest("false"));
 
         var exception = await Assert.ThrowsAsync<BadRequestException>(
-            () => harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true));
+            () => harness.AiService.ImproveSection("summary", 1, AliceId, requesterIsAdmin: false));
 
         Assert.Equal("AI_DISABLED", exception.Code);
     }
 
     [Fact]
-    public void AdminSettingsListOnlyConfiguredNonSensitiveSettings()
+    public void AppSettingsListOnlyConfiguredNonSensitiveSettings()
     {
         var harness = CreateHarness();
         harness.DbContext.AppSettings.Add(new AppSetting
@@ -567,7 +566,7 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminSettingsUpdateValidatesAndNormalizesValues()
+    public void AppSettingsUpdateValidatesAndNormalizesValues()
     {
         var harness = CreateHarness();
 
@@ -595,17 +594,6 @@ public class CvOwnershipTests
         Assert.Equal("SETTING_INVALID", exception.Code);
     }
 
-    [Fact]
-    public void AdminSettingsEndpointRequiresAdminRole()
-    {
-        var authorize = typeof(AdminSettingsController)
-            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
-            .Cast<AuthorizeAttribute>()
-            .Single();
-
-        Assert.Equal(AppRoles.Admin, authorize.Roles);
-    }
-
     private static TestHarness CreateHarness()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -621,7 +609,6 @@ public class CvOwnershipTests
         var currentUser = new CurrentUser(AdminId, "admin@example.com", "Admin User", Admin: true);
         var userService = new UserService(
             dbContext,
-            new PasswordHasher<UserAccount>(),
             new FixedCurrentUserAccessor(currentUser));
         return new TestHarness(dbContext, cvService, aiService, appSettingsService, userService);
     }

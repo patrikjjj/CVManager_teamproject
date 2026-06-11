@@ -12,13 +12,13 @@ import { Roles } from '../features/auth/roles';
 import { UsersPage } from '../features/admin/UsersPage';
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  { path: '/register', element: <RegisterPage /> },
   {
     path: '/',
     element: <App />,
     children: [
       { index: true, element: <RequireAuth><CvListPage /></RequireAuth> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
       { path: 'upload', element: <RequireAuth><CvEditPage /></RequireAuth> },
       { path: 'cvs/:id', element: <RequireAuth><CvDetailPage /></RequireAuth> },
       { path: 'cvs/:id/edit', element: <RequireAuth><CvEditPage /></RequireAuth> },

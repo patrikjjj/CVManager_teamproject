@@ -1,8 +1,9 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorMessage } from '../../components/ErrorMessage';
-import { FormField } from '../../components/FormField';
 import { LoadingState } from '../../components/LoadingState';
+import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { Roles } from '../auth/roles';
@@ -21,6 +22,11 @@ type ModalState =
   | null;
 
 const roleOptions = [Roles.User, Roles.Admin];
+
+const roleDescriptions: Record<string, string> = {
+  [Roles.User]: 'Can create and manage their own CVs.',
+  [Roles.Admin]: 'Full access, including managing users and workspace settings.'
+};
 
 function initialsFor(user: User) {
   const source = (user.displayName || user.email).trim();
@@ -89,7 +95,7 @@ export function UsersPage() {
               />
             </div>
           </div>
-          <table>
+          <table className="users-table">
             <thead>
               <tr>
                 <th>User</th>
@@ -106,7 +112,7 @@ export function UsersPage() {
               ) : (
                 visibleUsers.map((user) => (
                   <tr key={user.id}>
-                    <td>
+                    <td className="user-col">
                       <div className="user-cell">
                         <span className="avatar">{initialsFor(user)}</span>
                         <span className="user-meta">
@@ -115,11 +121,11 @@ export function UsersPage() {
                         </span>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Role">
                       <span className="role-pill">{user.roles.join(', ')}</span>
                     </td>
-                    <td className="td-mut">{formatDateTime(user.createdAt)}</td>
-                    <td className="td-actions">
+                    <td className="td-mut" data-label="Created">{formatDateTime(user.createdAt)}</td>
+                    <td className="td-actions" data-label="Actions">
                       <div className="row-actions">
                         <button
                           type="button"
@@ -195,7 +201,10 @@ function RoleUserModal({
   }
 
   return (
-    <Modal title={`Change Role: ${user.displayName}`} onCancel={onCancel}>
+    <Modal ariaLabel={`Change role for ${user.displayName}`} onClose={submitting ? () => undefined : onCancel}>
+      <div className="panel-header">
+        <h3>Change role</h3>
+      </div>
       <form className="form-stack" onSubmit={handleSubmit}>
         {error ? <ErrorMessage message={error} /> : null}
         <div className="user-cell">
@@ -205,20 +214,24 @@ function RoleUserModal({
             <span>{user.email}</span>
           </span>
         </div>
-        <FormField label="Role" htmlFor="user-role">
-          <select
-            id="user-role"
-            className="text-input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            {roleOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </FormField>
+        <fieldset className="choice-field role-choice">
+          <legend>Role</legend>
+          {roleOptions.map((option) => (
+            <label key={option} className={`role-card${role === option ? ' selected' : ''}`}>
+              <input
+                type="radio"
+                name="user-role"
+                value={option}
+                checked={role === option}
+                onChange={() => setRole(option)}
+              />
+              <span className="role-card-text">
+                <strong>{option}</strong>
+                <span>{roleDescriptions[option]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <div className="page-actions">
           <Button type="submit" disabled={submitting}>
             {submitting ? 'Saving...' : 'Save role'}
@@ -244,54 +257,28 @@ function DeleteUserModal({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function handleConfirm() {
     setSubmitting(true);
     setError('');
     try {
       await onSubmit();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Could not delete user');
-    } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Modal title={`Delete User: ${user.displayName}`} onCancel={onCancel}>
-      <form className="form-stack" onSubmit={handleSubmit}>
-        {error ? <ErrorMessage message={error} /> : null}
-        <p className="muted">Do you want to delete user {user.displayName}? The account will be hidden from admins and blocked from signing in.</p>
-        <div className="page-actions">
-          <Button type="submit" disabled={submitting}>
-            {submitting ? 'Deleting...' : 'Delete User'}
-          </Button>
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function Modal({
-  title,
-  onCancel,
-  children
-}: {
-  title: string;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
-      <div className="modal-card" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
-        <div className="panel-header">
-          <h3>{title}</h3>
-        </div>
-        {children}
-      </div>
-    </div>
+    <ConfirmDialog
+      title="Delete this user?"
+      itemName={`${user.displayName} (${user.email})`}
+      confirmLabel="Delete user"
+      loading={submitting}
+      error={error}
+      onConfirm={handleConfirm}
+      onCancel={onCancel}
+    >
+      <p>{user.displayName} will be hidden from admins and blocked from signing in.</p>
+    </ConfirmDialog>
   );
 }

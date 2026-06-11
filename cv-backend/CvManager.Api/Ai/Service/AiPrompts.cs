@@ -102,12 +102,13 @@ public static class AiPrompts
         {
             AiActionType.IMPROVE_EDUCATION =>
                 "\"institution\" (string), \"degree\" (string), \"field\" (string), "
-                + "\"startYear\" (integer or null), \"endYear\" (integer or null)",
+                + "\"startYear\" (string, e.g. \"2020\", or null), "
+                + "\"endYear\" (string, e.g. \"2024\" or \"Present\", or null)",
             AiActionType.IMPROVE_WORK_EXPERIENCE =>
-                "\"title\" (string), \"employer\" (string), \"startDate\" (string, e.g. \"Jan 2022\"), "
-                + "\"endDate\" (string, e.g. \"Present\"), \"description\" (string)",
+                "\"title\" (string), \"employer\" (string), \"startDate\" (string, e.g. \"2022-01\"), "
+                + "\"endDate\" (string, e.g. \"2024-06\" or \"Present\"), \"description\" (string)",
             AiActionType.IMPROVE_SKILLS =>
-                "\"name\" (string), \"level\" (string, e.g. \"Advanced\", or null)",
+                "\"name\" (string), \"level\" (string, e.g. \"2 years 6 months\", or null)",
             _ => "",
         };
     }

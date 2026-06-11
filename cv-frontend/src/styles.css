@@ -888,6 +888,14 @@ tbody tr:hover td {
   font-weight: 800;
 }
 
+.modal-card .panel-header {
+  margin-bottom: 0;
+}
+
+.modal-card .page-actions {
+  justify-content: flex-end;
+}
+
 .modal-head {
   display: flex;
   align-items: flex-start;

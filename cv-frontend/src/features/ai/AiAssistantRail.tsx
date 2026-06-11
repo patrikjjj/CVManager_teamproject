@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
@@ -10,10 +10,14 @@ type AiAssistantRailProps = {
   /** True once the CV exists (edit mode). AI actions need a saved CV. */
   canRun: boolean;
   summaryRunning: boolean;
+  evalRunning: boolean;
+  /** Latest role-evaluation result text, or '' when none. */
+  evaluation: string;
   notice: string;
   error: string;
   onImproveSummary: () => void;
   onEvaluateRole: (role: string) => void;
+  onDismissEvaluation: () => void;
 };
 
 export function AiAssistantRail({
@@ -21,18 +25,22 @@ export function AiAssistantRail({
   settingsLoading,
   canRun,
   summaryRunning,
+  evalRunning,
+  evaluation,
   notice,
   error,
   onImproveSummary,
-  onEvaluateRole
+  onEvaluateRole,
+  onDismissEvaluation
 }: AiAssistantRailProps) {
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [targetRole, setTargetRole] = useState('');
 
   const disabled = settingsLoading || !aiEnabled;
 
-  function submitRole(event: FormEvent) {
-    event.preventDefault();
+  // Not a form submit: this modal renders inside the editor's outer <form>, and nested
+  // forms are invalid HTML, so a submit here would bubble to the editor form and navigate away.
+  function runEvaluate() {
     if (!targetRole.trim()) return;
     onEvaluateRole(targetRole.trim());
     setRoleModalOpen(false);
@@ -71,18 +79,29 @@ export function AiAssistantRail({
           type="button"
           className="ai-action"
           onClick={() => setRoleModalOpen(true)}
-          disabled={disabled}
+          disabled={disabled || evalRunning}
         >
           <span className="ai-action-ic">
             <Icon name="target" size={16} />
           </span>
           <span className="ai-action-txt">
-            <strong>Evaluate based on role</strong>
+            <strong>{evalRunning ? 'Evaluating…' : 'Evaluate based on role'}</strong>
             <span>Score this CV against a target role</span>
           </span>
           <Icon name="chevR" size={14} style={{ color: 'var(--mut)' }} />
         </button>
       </div>
+
+      {evaluation ? (
+        <div className="ai-suggestion">
+          <div className="ai-suggestion-head">
+            <Icon name="target" size={14} />
+            <strong>Role evaluation</strong>
+            <button type="button" className="link-button" onClick={onDismissEvaluation}>Dismiss</button>
+          </div>
+          <p className="ai-suggestion-text">{evaluation}</p>
+        </div>
+      ) : null}
 
       {!settingsLoading && !aiEnabled ? (
         <p className="notice-message">AI actions are disabled by the administrator.</p>
@@ -115,12 +134,18 @@ export function AiAssistantRail({
                 <p>Enter the role or field you want this CV evaluated against.</p>
               </div>
             </div>
-            <form className="form-stack" onSubmit={submitRole}>
+            <div className="form-stack">
               <FormField label="Target role or field" htmlFor="ai-role-input">
                 <TextInput
                   id="ai-role-input"
                   value={targetRole}
                   onChange={(event) => setTargetRole(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      runEvaluate();
+                    }
+                  }}
                   placeholder="e.g. Frontend developer"
                   autoFocus
                 />
@@ -129,11 +154,11 @@ export function AiAssistantRail({
                 <Button type="button" variant="secondary" onClick={() => setRoleModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={!targetRole.trim()}>
+                <Button type="button" onClick={runEvaluate} disabled={!targetRole.trim()}>
                   Evaluate
                 </Button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       ) : null}

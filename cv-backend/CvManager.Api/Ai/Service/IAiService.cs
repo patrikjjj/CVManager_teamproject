@@ -4,5 +4,6 @@ namespace CvManager.Ai.Service;
 
 public interface IAiService
 {
-    string Suggest(AiActionType actionType, string input);
+    // jobPosition is only used by EVALUATE_FIT; section actions ignore it.
+    Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null);
 }

@@ -10,9 +10,28 @@ export type AiSuggestion = {
   createdAt: string;
 };
 
-export function improveSummary(cvId: number) {
-  return apiRequest<AiSuggestion>(`/api/cvs/${cvId}/ai-actions/improve-summary`, {
-    method: 'POST'
+export type CvSection = 'summary' | 'education' | 'work_experience' | 'skills';
+
+export type SuggestionStatus = 'PENDING' | 'ACCEPTED' | 'DISMISSED';
+
+export function improveSection(cvId: number, section: CvSection) {
+  return apiRequest<AiSuggestion>(`/api/cvs/${cvId}/ai-actions/improve-section`, {
+    method: 'POST',
+    body: JSON.stringify({ section })
+  });
+}
+
+export function evaluateFit(cvId: number, jobPosition: string) {
+  return apiRequest<AiSuggestion>(`/api/cvs/${cvId}/ai-actions/evaluate-fit`, {
+    method: 'POST',
+    body: JSON.stringify({ jobPosition })
+  });
+}
+
+export function updateSuggestionStatus(cvId: number, suggestionId: number, status: SuggestionStatus) {
+  return apiRequest<AiSuggestion>(`/api/cvs/${cvId}/ai-actions/suggestions/${suggestionId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status })
   });
 }
 

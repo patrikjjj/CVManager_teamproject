@@ -6,7 +6,7 @@ import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
-import { improveSummary } from '../ai/aiApi';
+import { AiSuggestion, CvSection, evaluateFit, improveSection, updateSuggestionStatus } from '../ai/aiApi';
 import { AiAssistantRail } from '../ai/AiAssistantRail';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
@@ -41,6 +41,15 @@ const sectionLabels: Record<EditableSection, string> = {
   links: 'Links'
 };
 
+// Editor sections the AI backend can improve, mapped to the backend's section keys.
+// Languages/links have no AI action yet.
+const aiSectionMap: Partial<Record<EditableSection, CvSection>> = {
+  summary: 'summary',
+  workExperience: 'work_experience',
+  education: 'education',
+  skills: 'skills'
+};
+
 export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -57,7 +66,11 @@ export function CvEditPage() {
 
   const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
   const [settingsLoading, setSettingsLoading] = useState(true);
-  const [aiBusySummary, setAiBusySummary] = useState(false);
+  const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
+  const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
+  const [applyingId, setApplyingId] = useState<number | null>(null);
+  const [evaluation, setEvaluation] = useState<AiSuggestion | null>(null);
+  const [evalRunning, setEvalRunning] = useState(false);
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
 
@@ -143,28 +156,7 @@ export function CvEditPage() {
     }
   }
 
-  async function runImproveSummary() {
-    if (!isEdit || !id) return;
-    setAiBusySummary(true);
-    setSectionErrors(current => ({ ...current, summary: '' }));
-    setSectionNotices(current => ({ ...current, summary: '' }));
-    try {
-      await improveSummary(Number(id));
-      setSectionNotices(current => ({
-        ...current,
-        summary: 'AI suggestion created — open the preview to review it.'
-      }));
-    } catch (ex) {
-      setSectionErrors(current => ({
-        ...current,
-        summary: ex instanceof Error ? ex.message : 'Improve summary failed'
-      }));
-    } finally {
-      setAiBusySummary(false);
-    }
-  }
-
-  function handleSectionAi(section: EditableSection) {
+  async function handleSectionAi(section: EditableSection) {
     setRailNotice('');
     setRailError('');
     setSectionErrors(current => ({ ...current, [section]: '' }));
@@ -178,18 +170,63 @@ export function CvEditPage() {
       setSectionNotices(current => ({ ...current, [section]: 'Save the CV first to use AI on this section.' }));
       return;
     }
-    if (section === 'summary') {
-      runImproveSummary();
-    } else {
+    const backendSection = aiSectionMap[section];
+    if (!backendSection) {
       setSectionNotices(current => ({
         ...current,
-        [section]: `AI suggestions for ${sectionLabels[section]} are coming soon.`
+        [section]: `AI improvement isn't available for ${sectionLabels[section]} yet.`
       }));
+      return;
+    }
+
+    setAiBusySection(section);
+    try {
+      const suggestion = await improveSection(Number(id), backendSection);
+      setSuggestions(current => ({ ...current, [section]: suggestion }));
+    } catch (ex) {
+      setSectionErrors(current => ({
+        ...current,
+        [section]: ex instanceof Error ? ex.message : 'AI request failed'
+      }));
+    } finally {
+      setAiBusySection('');
     }
   }
 
-  function handleRoleEval(role: string) {
+  async function acceptSuggestion(section: EditableSection, suggestion: AiSuggestion) {
+    if (!id) return;
+    setApplyingId(suggestion.id);
+    setSectionErrors(current => ({ ...current, [section]: '' }));
+    try {
+      await updateSuggestionStatus(Number(id), suggestion.id, 'ACCEPTED');
+      // The backend overwrote the section; reload the CV so the form reflects it.
+      const cv = await getCv(id);
+      updateContentFromResponse(cv);
+      setSuggestions(current => ({ ...current, [section]: undefined }));
+      setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} updated from the AI suggestion.` }));
+    } catch (ex) {
+      setSectionErrors(current => ({
+        ...current,
+        [section]: ex instanceof Error ? ex.message : 'Could not apply suggestion'
+      }));
+    } finally {
+      setApplyingId(null);
+    }
+  }
+
+  async function dismissSuggestion(section: EditableSection, suggestion: AiSuggestion) {
+    if (!id) return;
+    try {
+      await updateSuggestionStatus(Number(id), suggestion.id, 'DISMISSED');
+    } catch {
+      // Dismiss is best-effort; drop it from the UI regardless.
+    }
+    setSuggestions(current => ({ ...current, [section]: undefined }));
+  }
+
+  async function handleRoleEval(role: string) {
     setRailError('');
+    setRailNotice('');
     if (!aiEnabled) {
       setRailNotice('AI actions are disabled by the administrator.');
       return;
@@ -198,7 +235,16 @@ export function CvEditPage() {
       setRailNotice('Save the CV first to use AI on it.');
       return;
     }
-    setRailNotice(`Role-based evaluation for “${role}” is coming soon.`);
+    setEvalRunning(true);
+    setEvaluation(null);
+    try {
+      const suggestion = await evaluateFit(Number(id), role);
+      setEvaluation(suggestion);
+    } catch (ex) {
+      setRailError(ex instanceof Error ? ex.message : 'Role evaluation failed');
+    } finally {
+      setEvalRunning(false);
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -247,7 +293,7 @@ export function CvEditPage() {
   }
 
   function aiButton(section: EditableSection) {
-    const busy = section === 'summary' && aiBusySummary;
+    const busy = aiBusySection === section;
     return (
       <Button
         type="button"
@@ -272,11 +318,39 @@ export function CvEditPage() {
   }
 
   function feedback(section: EditableSection) {
-    if (!sectionErrors[section] && !sectionNotices[section]) return null;
+    const suggestion = suggestions[section];
+    if (!sectionErrors[section] && !sectionNotices[section] && !suggestion) return null;
     return (
       <div className="section-feedback">
         {sectionErrors[section] ? <ErrorMessage message={sectionErrors[section] as string} /> : null}
         {sectionNotices[section] ? <p className="notice-message">{sectionNotices[section]}</p> : null}
+        {suggestion ? (
+          <div className="ai-suggestion">
+            <div className="ai-suggestion-head">
+              <Icon name="spark" size={14} />
+              <strong>AI suggestion</strong>
+              <span className="muted">Review before applying</span>
+            </div>
+            <p className="ai-suggestion-text">{suggestion.suggestedText}</p>
+            <div className="section-actions">
+              <Button
+                type="button"
+                onClick={() => acceptSuggestion(section, suggestion)}
+                disabled={applyingId === suggestion.id}
+              >
+                {applyingId === suggestion.id ? 'Applying…' : 'Accept & apply'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => dismissSuggestion(section, suggestion)}
+                disabled={applyingId === suggestion.id}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -537,7 +611,10 @@ export function CvEditPage() {
           aiEnabled={aiEnabled}
           settingsLoading={settingsLoading}
           canRun={isEdit}
-          summaryRunning={aiBusySummary}
+          summaryRunning={aiBusySection === 'summary'}
+          evalRunning={evalRunning}
+          evaluation={evaluation?.suggestedText ?? ''}
+          onDismissEvaluation={() => setEvaluation(null)}
           notice={railNotice}
           error={railError}
           onImproveSummary={() => handleSectionAi('summary')}

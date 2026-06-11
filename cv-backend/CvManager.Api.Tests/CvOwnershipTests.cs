@@ -515,7 +515,7 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AiActionsRequireCvAccessAndAllowAdmin()
+    public async Task AiActionsRequireCvAccessAndAllowAdmin()
     {
         var harness = CreateHarness();
 
@@ -524,7 +524,7 @@ public class CvOwnershipTests
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
         var suggestions = harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true);
-        var created = harness.AiService.ImproveSummary(2, AdminId, requesterIsAdmin: true);
+        var created = await harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true);
 
         Assert.Single(suggestions);
         Assert.Equal(2, suggestions[0].CvId);
@@ -532,13 +532,13 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AiActionsCanBeDisabledBySetting()
+    public async Task AiActionsCanBeDisabledBySetting()
     {
         var harness = CreateHarness();
         harness.AppSettingsService.UpdateSetting(AppSettingKeys.AiEnabled, new AppSettingUpdateRequest("false"));
 
-        var exception = Assert.Throws<BadRequestException>(
-            () => harness.AiService.ImproveSummary(2, AdminId, requesterIsAdmin: true));
+        var exception = await Assert.ThrowsAsync<BadRequestException>(
+            () => harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true));
 
         Assert.Equal("AI_DISABLED", exception.Code);
     }
@@ -701,7 +701,8 @@ public class CvOwnershipTests
 
     private sealed class FixedAiService : IAiService
     {
-        public string Suggest(AiActionType actionType, string input) => "Fixed suggestion";
+        public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null) =>
+            Task.FromResult("Fixed suggestion");
     }
 
     private sealed class FixedCurrentUserAccessor : ICurrentUserAccessor

@@ -46,6 +46,18 @@ public class UserManagementTests
     }
 
     [Fact]
+    public void AssigningAdminAndUserRolesKeepsOnlyAdminRole()
+    {
+        var harness = CreateHarness();
+
+        var updated = harness.UserService.UpdateUserRoles(
+            AliceId,
+            new UpdateUserRolesRequest(new List<string> { AppRoles.Admin, AppRoles.User }));
+
+        Assert.Equal(new List<string> { AppRoles.Admin }, updated.Roles);
+    }
+
+    [Fact]
     public void AdminSoftDeletesUser()
     {
         var harness = CreateHarness();

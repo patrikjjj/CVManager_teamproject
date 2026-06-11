@@ -85,6 +85,35 @@ public class AuthService
         return ToLoginResponse(user);
     }
 
+    public LoginResponse UpdateProfile(long userId, UpdateProfileRequest request)
+    {
+        var user = _dbContext.Users
+            .Include(u => u.Roles)
+            .FirstOrDefault(u => u.Id == userId && u.DeletedAt == null)
+            ?? throw new BadRequestException("Profile could not be updated", "PROFILE_NOT_FOUND");
+
+        user.DisplayName = (request.DisplayName ?? string.Empty).Trim();
+
+        if (request.NewPassword is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.NewPassword))
+            {
+                throw new BadRequestException("New password cannot be blank", "PROFILE_PASSWORD_BLANK");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.CurrentPassword) || !PasswordMatches(user, request.CurrentPassword))
+            {
+                throw new BadRequestException("Current password is incorrect", "PROFILE_CURRENT_PASSWORD_INVALID");
+            }
+
+            user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+        }
+
+        _dbContext.SaveChanges();
+
+        return ToLoginResponse(user);
+    }
+
     private bool PasswordMatches(UserAccount user, string password)
     {
         try

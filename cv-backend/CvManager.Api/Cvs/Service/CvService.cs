@@ -2,6 +2,7 @@ using CvManager.Admin.Service;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Pagination;
 using CvManager.Common.Security;
+using CvManager.Common.Validation;
 using CvManager.Cvs.Dto;
 using CvManager.Cvs.Mapper;
 using CvManager.Cvs.Model;
@@ -106,7 +107,7 @@ public class CvService
             OwnerUserId = owner.Id,
             Title = request.Title!,
             Content = request.Content != null
-                ? _cvMapper.SerializeContent(request.Content)
+                ? _cvMapper.SerializeContent(CvContentSanitizer.Sanitize(request.Content))
                 : "{}"
         };
 
@@ -126,56 +127,62 @@ public class CvService
     public CvResponse UpdateCvContent(long id, CvContent content, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
-        cv.Content = _cvMapper.SerializeContent(content);
+        cv.Content = _cvMapper.SerializeContent(CvContentSanitizer.Sanitize(content));
         _dbContext.SaveChanges();
         return _cvMapper.ToResponse(cv);
     }
 
     public CvResponse UpdateSummarySection(long id, SummarySectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            Summary = request.Summary
+            Summary = sanitized.Summary
         });
     }
 
     public CvResponse UpdateEducationSection(long id, EducationSectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            Education = request.Education ?? new List<EducationEntry>()
+            Education = sanitized.Education ?? new List<EducationEntry>()
         });
     }
 
     public CvResponse UpdateWorkExperienceSection(long id, WorkExperienceSectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            WorkExperience = request.WorkExperience ?? new List<WorkEntry>()
+            WorkExperience = sanitized.WorkExperience ?? new List<WorkEntry>()
         });
     }
 
     public CvResponse UpdateSkillsSection(long id, SkillsSectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            Skills = request.Skills ?? new List<SkillEntry>()
+            Skills = sanitized.Skills ?? new List<SkillEntry>()
         });
     }
 
     public CvResponse UpdateLanguagesSection(long id, LanguagesSectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            Languages = request.Languages ?? new List<LanguageEntry>()
+            Languages = sanitized.Languages ?? new List<LanguageEntry>()
         });
     }
 
     public CvResponse UpdateLinksSection(long id, LinksSectionRequest request, long requesterUserId, bool requesterIsAdmin)
     {
+        var sanitized = CvContentSanitizer.Sanitize(request);
         return UpdateCvSection(id, requesterUserId, requesterIsAdmin, content => content with
         {
-            Links = request.Links ?? new List<LinkEntry>()
+            Links = sanitized.Links ?? new List<LinkEntry>()
         });
     }
 

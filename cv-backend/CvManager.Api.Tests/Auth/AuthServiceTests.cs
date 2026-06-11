@@ -145,6 +145,42 @@ public class AuthServiceTests
         Assert.Equal("AUTH_EMAIL_TAKEN", exception.Code);
     }
 
+    [Fact]
+    public void UpdateProfile_ChangesDisplayNameAndRefreshesPasswordHash()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        var user = AddUser(dbContext, "user@example.com", "Old Name", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        var oldHash = user.PasswordHash;
+        var service = CreateService(dbContext);
+
+        var response = service.UpdateProfile(
+            user.Id,
+            new UpdateProfileRequest("New Name", "CorrectPassword123!", "NewPassword123!"));
+
+        var stored = dbContext.Users.Single(u => u.Id == user.Id);
+        Assert.Equal("New Name", response.DisplayName);
+        Assert.Equal("New Name", stored.DisplayName);
+        Assert.NotEqual(oldHash, stored.PasswordHash);
+        Assert.NotEqual(
+            PasswordVerificationResult.Failed,
+            _passwordHasher.VerifyHashedPassword(stored, stored.PasswordHash, "NewPassword123!"));
+    }
+
+    [Fact]
+    public void UpdateProfile_WithWrongCurrentPassword_DoesNotChangePassword()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        var user = AddUser(dbContext, "user@example.com", "Test User", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        var oldHash = user.PasswordHash;
+        var service = CreateService(dbContext);
+
+        var exception = Assert.Throws<BadRequestException>(() =>
+            service.UpdateProfile(user.Id, new UpdateProfileRequest("Test User", "WrongPassword123!", "NewPassword123!")));
+
+        Assert.Equal("PROFILE_CURRENT_PASSWORD_INVALID", exception.Code);
+        Assert.Equal(oldHash, dbContext.Users.Single(u => u.Id == user.Id).PasswordHash);
+    }
+
     private UserAccount AddUser(
         AppDbContext dbContext,
         string email,

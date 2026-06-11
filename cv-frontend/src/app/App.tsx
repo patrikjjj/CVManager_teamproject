@@ -7,8 +7,8 @@ import { LoadingState } from '../components/LoadingState';
 import { Icon } from '../components/Icon';
 import { APP_SETTINGS_CHANGED_EVENT, DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from './settingsApi';
 
-function initialsFor(email: string) {
-  const name = email.split('@')[0] ?? '';
+function initialsFor(displayName: string, email: string) {
+  const name = displayName.trim() || email.split('@')[0] || '';
   const parts = name.split(/[.\-_]+/).filter(Boolean);
   const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : name.slice(0, 2);
   return letters.toUpperCase() || '?';
@@ -122,6 +122,13 @@ export function App() {
                 <Icon name="doc" size={17} />
                 <span>My CVs</span>
               </NavLink>
+              <NavLink
+                to="/profile"
+                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+              >
+                <Icon name="settings" size={17} />
+                <span>Profile Settings</span>
+              </NavLink>
               {isAdmin ? (
                 <NavLink
                   to="/admin/users"
@@ -135,27 +142,29 @@ export function App() {
           ) : null}
         </nav>
 
-        <div className="sidebar-footer">
+      </aside>
+
+      <main className="main-content">
+        <div className="main-topbar">
           {user ? (
             <div className="user-block">
-              <span className="avatar">{initialsFor(user.email)}</span>
+              <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
               <span className="user-meta">
+                <strong>{user.displayName}</strong>
                 <span>{user.email}</span>
               </span>
-              <button className="icon-button" type="button" onClick={handleLogout} title="Log out" aria-label="Log out">
+              <button className="button secondary small" type="button" onClick={handleLogout} aria-label="Log out">
                 <Icon name="out" size={16} />
+                <span>Log out</span>
               </button>
             </div>
           ) : (
-            <NavLink to="/login" className="nav-link">
-              <Icon name="user" size={17} />
+            <NavLink to="/login" className="button secondary small">
+              <Icon name="user" size={16} />
               <span>Log in</span>
             </NavLink>
           )}
         </div>
-      </aside>
-
-      <main className="main-content">
         <Outlet />
       </main>
     </div>

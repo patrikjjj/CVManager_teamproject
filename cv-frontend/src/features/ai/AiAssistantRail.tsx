@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
+import { parseRoleEvaluation } from './aiApi';
+import { RoleEvaluationModal } from './RoleEvaluationModal';
 
 type AiAssistantRailProps = {
   aiEnabled: boolean;
@@ -13,6 +15,8 @@ type AiAssistantRailProps = {
   evalRunning: boolean;
   /** Latest role-evaluation result text, or '' when none. */
   evaluation: string;
+  /** The role the latest evaluation was run against, for the result header. */
+  evaluationRole: string;
   notice: string;
   error: string;
   onImproveSummary: () => void;
@@ -27,6 +31,7 @@ export function AiAssistantRail({
   summaryRunning,
   evalRunning,
   evaluation,
+  evaluationRole,
   notice,
   error,
   onImproveSummary,
@@ -35,6 +40,14 @@ export function AiAssistantRail({
 }: AiAssistantRailProps) {
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [targetRole, setTargetRole] = useState('');
+  const [resultOpen, setResultOpen] = useState(false);
+
+  // Open the result modal automatically whenever a fresh evaluation arrives.
+  useEffect(() => {
+    if (evaluation) setResultOpen(true);
+  }, [evaluation]);
+
+  const parsedEvaluation = evaluation ? parseRoleEvaluation(evaluation) : null;
 
   const disabled = settingsLoading || !aiEnabled;
 
@@ -93,13 +106,23 @@ export function AiAssistantRail({
       </div>
 
       {evaluation ? (
-        <div className="ai-suggestion">
+        <div className="ai-suggestion eval-summary-card">
           <div className="ai-suggestion-head">
             <Icon name="target" size={14} />
             <strong>Role evaluation</strong>
             <button type="button" className="link-button" onClick={onDismissEvaluation}>Dismiss</button>
           </div>
-          <p className="ai-suggestion-text">{evaluation}</p>
+          {parsedEvaluation ? (
+            <div className="eval-summary-row">
+              {parsedEvaluation.score !== null ? (
+                <span className="eval-score-pill">{parsedEvaluation.score}<span>/100</span></span>
+              ) : null}
+              {parsedEvaluation.verdict ? <span className="eval-verdict">{parsedEvaluation.verdict}</span> : null}
+            </div>
+          ) : null}
+          <Button type="button" variant="soft" className="small" onClick={() => setResultOpen(true)}>
+            View full result
+          </Button>
         </div>
       ) : null}
 
@@ -161,6 +184,15 @@ export function AiAssistantRail({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {resultOpen && evaluation ? (
+        <RoleEvaluationModal
+          evaluation={parsedEvaluation}
+          rawText={evaluation}
+          role={evaluationRole}
+          onClose={() => setResultOpen(false)}
+        />
       ) : null}
     </aside>
   );

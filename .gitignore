@@ -32,6 +32,13 @@ Thumbs.db
 # Docker/local data
 *.pid
 
+# Local ticket notes
+all_tickets.txt
+ticket.8
+ticket.update.md
+ticket10.txt
+ticket_11.txt
+
 # Runtime CV uploads, except committed demo files
 cv-backend/CvManager.Api/uploads/*
 !cv-backend/CvManager.Api/uploads/alice-cv.html

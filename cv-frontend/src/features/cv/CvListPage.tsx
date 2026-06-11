@@ -7,9 +7,37 @@ import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
-import { Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
+import { createCv, Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
 
 const PAGE_SIZE = 10;
+
+function duplicateTitle(title: string, existingTitles: string[]) {
+  const baseTitle = title.replace(/\s\(\d+\)$/u, '').trim() || 'Untitled CV';
+  const usedNumbers = new Set<number>();
+
+  for (const existingTitle of existingTitles) {
+    const trimmed = existingTitle.trim();
+    if (trimmed === baseTitle) {
+      continue;
+    }
+
+    const match = trimmed.match(new RegExp(`^${escapeRegExp(baseTitle)} \\((\\d+)\\)$`, 'u'));
+    if (match) {
+      usedNumbers.add(Number(match[1]));
+    }
+  }
+
+  let nextNumber = 1;
+  while (usedNumbers.has(nextNumber)) {
+    nextNumber += 1;
+  }
+
+  return `${baseTitle} (${nextNumber})`;
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: SortDirection }[] = [
   { value: 'updatedAt:desc', label: 'Last edited', sortBy: 'updatedAt', direction: 'desc' },
@@ -34,6 +62,7 @@ export function CvListPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
 
   useEffect(() => {
     loadCvs();
@@ -128,6 +157,26 @@ export function CvListPage() {
       await loadCvs();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Delete failed');
+    }
+  }
+
+  async function handleDuplicate(cv: Cv) {
+    setOpenMenu(null);
+    setDuplicatingId(cv.id);
+    setError('');
+    try {
+      await createCv({
+        title: duplicateTitle(cv.title, cvs.map((item) => item.title)),
+        content: cv.content
+      });
+      await loadCvs(1);
+      if (page !== 1) {
+        setPage(1);
+      }
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : 'Duplicate failed');
+    } finally {
+      setDuplicatingId(null);
     }
   }
 
@@ -243,6 +292,15 @@ export function CvListPage() {
                         <Link className="menu-item" role="menuitem" to={`/cvs/${cv.id}`}>
                           <Icon name="eye" size={15} /> Preview
                         </Link>
+                        <button
+                          type="button"
+                          className="menu-item"
+                          role="menuitem"
+                          disabled={duplicatingId === cv.id}
+                          onClick={() => handleDuplicate(cv)}
+                        >
+                          <Icon name="copy" size={15} /> {duplicatingId === cv.id ? 'Duplicating...' : 'Duplicate'}
+                        </button>
                         <div className="menu-sep" />
                         <button
                           type="button"

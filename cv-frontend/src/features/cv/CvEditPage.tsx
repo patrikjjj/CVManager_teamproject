@@ -6,8 +6,10 @@ import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
-import { AiSuggestion, CvSection, evaluateFit, improveSection, updateSuggestionStatus } from '../ai/aiApi';
+import { AiSuggestion, CvSection, evaluateFit, improveSection, parseSectionEntries, parseSummarySuggestion, updateSuggestionStatus } from '../ai/aiApi';
 import { AiAssistantRail } from '../ai/AiAssistantRail';
+import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
+import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
@@ -50,6 +52,29 @@ const aiSectionMap: Partial<Record<EditableSection, CvSection>> = {
   skills: 'skills'
 };
 
+// Per-section field definitions for the structured-list preview modal (Work/Education/Skills).
+// Summary is a single text field and uses its own before/after modal.
+const sectionFieldDefs: Partial<Record<EditableSection, FieldDef[]>> = {
+  education: [
+    { key: 'institution', label: 'Institution' },
+    { key: 'degree', label: 'Degree' },
+    { key: 'field', label: 'Field' },
+    { key: 'startYear', label: 'Start year' },
+    { key: 'endYear', label: 'End year' }
+  ],
+  workExperience: [
+    { key: 'title', label: 'Title' },
+    { key: 'employer', label: 'Employer' },
+    { key: 'startDate', label: 'Start date' },
+    { key: 'endDate', label: 'End date' },
+    { key: 'description', label: 'Description' }
+  ],
+  skills: [
+    { key: 'name', label: 'Skill' },
+    { key: 'level', label: 'Level' }
+  ]
+};
+
 export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -68,8 +93,10 @@ export function CvEditPage() {
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
   const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
+  const [improveModalSection, setImproveModalSection] = useState<EditableSection | ''>('');
   const [applyingId, setApplyingId] = useState<number | null>(null);
   const [evaluation, setEvaluation] = useState<AiSuggestion | null>(null);
+  const [evalRole, setEvalRole] = useState('');
   const [evalRunning, setEvalRunning] = useState(false);
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
@@ -183,6 +210,8 @@ export function CvEditPage() {
     try {
       const suggestion = await improveSection(Number(id), backendSection);
       setSuggestions(current => ({ ...current, [section]: suggestion }));
+      // Every AI improvement is reviewed in a preview modal before it touches the form.
+      setImproveModalSection(section);
     } catch (ex) {
       setSectionErrors(current => ({
         ...current,
@@ -203,6 +232,7 @@ export function CvEditPage() {
       const cv = await getCv(id);
       updateContentFromResponse(cv);
       setSuggestions(current => ({ ...current, [section]: undefined }));
+      setImproveModalSection(current => (current === section ? '' : current));
       setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} updated from the AI suggestion.` }));
     } catch (ex) {
       setSectionErrors(current => ({
@@ -222,6 +252,7 @@ export function CvEditPage() {
       // Dismiss is best-effort; drop it from the UI regardless.
     }
     setSuggestions(current => ({ ...current, [section]: undefined }));
+    setImproveModalSection(current => (current === section ? '' : current));
   }
 
   async function handleRoleEval(role: string) {
@@ -240,6 +271,7 @@ export function CvEditPage() {
     try {
       const suggestion = await evaluateFit(Number(id), role);
       setEvaluation(suggestion);
+      setEvalRole(role);
     } catch (ex) {
       setRailError(ex instanceof Error ? ex.message : 'Role evaluation failed');
     } finally {
@@ -317,6 +349,14 @@ export function CvEditPage() {
     );
   }
 
+  // The section's current form entries, used as the "before" column in the preview modal.
+  function currentEntries(section: EditableSection): Record<string, unknown>[] {
+    if (section === 'education') return edu as unknown as Record<string, unknown>[];
+    if (section === 'workExperience') return work as unknown as Record<string, unknown>[];
+    if (section === 'skills') return skills as unknown as Record<string, unknown>[];
+    return [];
+  }
+
   function feedback(section: EditableSection) {
     const suggestion = suggestions[section];
     if (!sectionErrors[section] && !sectionNotices[section] && !suggestion) return null;
@@ -328,17 +368,17 @@ export function CvEditPage() {
           <div className="ai-suggestion">
             <div className="ai-suggestion-head">
               <Icon name="spark" size={14} />
-              <strong>AI suggestion</strong>
+              <strong>AI suggestion ready</strong>
               <span className="muted">Review before applying</span>
             </div>
-            <p className="ai-suggestion-text">{suggestion.suggestedText}</p>
+            <p className="ai-suggestion-text">
+              {section === 'summary'
+                ? 'The AI rewrote your summary and explained why.'
+                : `The AI reorganised your ${sectionLabels[section].toLowerCase()} into structured fields.`}
+            </p>
             <div className="section-actions">
-              <Button
-                type="button"
-                onClick={() => acceptSuggestion(section, suggestion)}
-                disabled={applyingId === suggestion.id}
-              >
-                {applyingId === suggestion.id ? 'Applying…' : 'Accept & apply'}
+              <Button type="button" onClick={() => setImproveModalSection(section)}>
+                Review AI changes
               </Button>
               <Button
                 type="button"
@@ -614,6 +654,7 @@ export function CvEditPage() {
           summaryRunning={aiBusySection === 'summary'}
           evalRunning={evalRunning}
           evaluation={evaluation?.suggestedText ?? ''}
+          evaluationRole={evalRole}
           onDismissEvaluation={() => setEvaluation(null)}
           notice={railNotice}
           error={railError}
@@ -621,6 +662,34 @@ export function CvEditPage() {
           onEvaluateRole={handleRoleEval}
         />
       </div>
+
+      {improveModalSection === 'summary' && suggestions.summary ? (() => {
+        const parsed = parseSummarySuggestion(suggestions.summary.suggestedText);
+        return (
+          <SummaryImproveModal
+            original={content.summary ?? ''}
+            improved={parsed?.summary ?? suggestions.summary.suggestedText}
+            rationale={parsed?.rationale ?? []}
+            applying={applyingId === suggestions.summary.id}
+            onAccept={() => acceptSuggestion('summary', suggestions.summary as AiSuggestion)}
+            onClose={() => setImproveModalSection('')}
+          />
+        );
+      })() : null}
+
+      {improveModalSection && improveModalSection !== 'summary'
+        && suggestions[improveModalSection] && sectionFieldDefs[improveModalSection] ? (
+        <SectionImproveModal
+          sectionLabel={sectionLabels[improveModalSection]}
+          fields={sectionFieldDefs[improveModalSection] as FieldDef[]}
+          before={currentEntries(improveModalSection)}
+          after={parseSectionEntries((suggestions[improveModalSection] as AiSuggestion).suggestedText) ?? []}
+          applying={applyingId === (suggestions[improveModalSection] as AiSuggestion).id}
+          onAccept={() => acceptSuggestion(
+            improveModalSection as EditableSection, suggestions[improveModalSection] as AiSuggestion)}
+          onClose={() => setImproveModalSection('')}
+        />
+      ) : null}
     </form>
   );
 }

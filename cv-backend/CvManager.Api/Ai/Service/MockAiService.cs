@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CvManager.Ai.Model;
 
 namespace CvManager.Ai.Service;
@@ -8,12 +9,73 @@ public class MockAiService : IAiService
 {
     public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
     {
-        var label = actionType.ToString().ToLowerInvariant().Replace('_', ' ');
-        var suffix = actionType == AiActionType.EVALUATE_FIT && !string.IsNullOrWhiteSpace(jobPosition)
-            ? " (target role: " + jobPosition + ")"
-            : string.Empty;
+        switch (actionType)
+        {
+            case AiActionType.EVALUATE_FIT:
+                return Task.FromResult(MockEvaluation(jobPosition));
+            case AiActionType.IMPROVE_SUMMARY:
+                return Task.FromResult(JsonSerializer.Serialize(new
+                {
+                    summary = "Mock improved summary — configure an AI API key for a real suggestion.",
+                    rationale = new[]
+                    {
+                        "Leads with the candidate's strongest, role-relevant experience",
+                        "Replaces vague phrasing with concrete, active wording",
+                    },
+                }));
+            case AiActionType.IMPROVE_EDUCATION:
+                return Task.FromResult(JsonSerializer.Serialize(new
+                {
+                    entries = new[]
+                    {
+                        new { institution = "University of Example", degree = "BSc", field = "Computer Science", startYear = 2020, endYear = 2024 },
+                    },
+                }));
+            case AiActionType.IMPROVE_WORK_EXPERIENCE:
+                return Task.FromResult(JsonSerializer.Serialize(new
+                {
+                    entries = new[]
+                    {
+                        new { title = "Software Engineer", employer = "Acme Inc.", startDate = "Jan 2022", endDate = "Present", description = "Mock improved description — configure an AI API key for a real suggestion." },
+                    },
+                }));
+            case AiActionType.IMPROVE_SKILLS:
+                return Task.FromResult(JsonSerializer.Serialize(new
+                {
+                    entries = new[]
+                    {
+                        new { name = "JavaScript", level = "Advanced" },
+                        new { name = "TypeScript", level = "Intermediate" },
+                    },
+                }));
+            default:
+                var label = actionType.ToString().ToLowerInvariant().Replace('_', ' ');
+                return Task.FromResult("Mock " + label + " suggestion for content from: " + input);
+        }
+    }
 
-        return Task.FromResult("Mock " + label + " suggestion" + suffix
-            + " for content from: " + input);
+    // Mirrors the JSON shape EVALUATE_FIT asks the real provider for, so the structured
+    // result modal renders identically without a configured API key.
+    private static string MockEvaluation(string? jobPosition)
+    {
+        var role = string.IsNullOrWhiteSpace(jobPosition) ? "the target role" : jobPosition.Trim();
+        var payload = new
+        {
+            verdict = "Partial match",
+            score = 62,
+            summary = $"This is a mock evaluation for {role}. Configure an AI API key to get a real assessment "
+                + "of how well the CV matches the role.",
+            strengths = new[] { "Relevant educational background", "Clear, well-structured CV" },
+            gaps = new[] { "Limited hands-on experience for the role", "Few role-specific keywords" },
+            recommendations = new[]
+            {
+                "Add measurable achievements to recent experience",
+                "Tailor the summary to the target role",
+            },
+            quickWins = new[] { "Mention the target role in the summary", "List the role's core skills" },
+            betterFitRoles = new[] { "Junior " + role },
+        };
+
+        return JsonSerializer.Serialize(payload);
     }
 }

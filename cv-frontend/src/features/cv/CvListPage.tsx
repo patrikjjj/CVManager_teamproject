@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
@@ -7,7 +7,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
-import { Cv, CvSortBy, listCvs, searchCvs, SortDirection } from './cvApi';
+import { Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
 
 const PAGE_SIZE = 10;
 
@@ -21,7 +21,9 @@ const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: 
 
 export function CvListPage() {
   const currentUser = getCurrentUser();
+  const navigate = useNavigate();
   const [cvs, setCvs] = useState<Cv[]>([]);
+  const [openMenu, setOpenMenu] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [archived, setArchived] = useState(false);
@@ -110,6 +112,25 @@ export function CvListPage() {
     setSortDirection(option.direction);
   }
 
+  useEffect(() => {
+    if (openMenu === null) return;
+    const close = () => setOpenMenu(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [openMenu]);
+
+  async function handleDelete(cv: Cv) {
+    setOpenMenu(null);
+    if (!window.confirm(`Permanently delete "${cv.title}"?`)) return;
+    setError('');
+    try {
+      await deleteCv(cv.id);
+      await loadCvs();
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : 'Delete failed');
+    }
+  }
+
   const startItem = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalItems);
   const scope = currentUser?.admin ? 'all users' : currentUser?.email ?? 'your account';
@@ -186,26 +207,64 @@ export function CvListPage() {
         <>
           <div className="cv-grid">
             {cvs.map((cv) => (
-              <article className="cv-card" key={cv.id}>
+              <article
+                className="cv-card"
+                key={cv.id}
+                onClick={() => navigate(`/cvs/${cv.id}`)}
+                role="link"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') navigate(`/cvs/${cv.id}`);
+                }}
+              >
                 <div className="cv-card-top">
                   <span className="cv-doc-ic">
                     <Icon name="doc" size={20} />
                   </span>
-                  <span className={`chip ${cv.isArchived ? '' : 'ok'}`}>
-                    {cv.isArchived ? 'Archived' : 'Active'}
-                  </span>
+                  <div className="cv-menu-anchor">
+                    <button
+                      type="button"
+                      className={`icon-button sm${openMenu === cv.id ? ' held' : ''}`}
+                      aria-label="CV actions"
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu === cv.id}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpenMenu(openMenu === cv.id ? null : cv.id);
+                      }}
+                    >
+                      <Icon name="dots" size={17} />
+                    </button>
+                    {openMenu === cv.id ? (
+                      <div className="card-menu" role="menu" onClick={(event) => event.stopPropagation()}>
+                        <Link className="menu-item" role="menuitem" to={`/cvs/${cv.id}/edit`}>
+                          <Icon name="pen" size={15} /> Edit
+                        </Link>
+                        <Link className="menu-item" role="menuitem" to={`/cvs/${cv.id}`}>
+                          <Icon name="eye" size={15} /> Preview
+                        </Link>
+                        <div className="menu-sep" />
+                        <button
+                          type="button"
+                          className="menu-item danger"
+                          role="menuitem"
+                          onClick={() => handleDelete(cv)}
+                        >
+                          <Icon name="trash" size={15} /> Delete
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-                <h3>
-                  <Link to={`/cvs/${cv.id}`}>{cv.title}</Link>
-                </h3>
+                <h3>{cv.title}</h3>
                 <span className="cv-role">{cv.ownerEmail}</span>
                 <div className="cv-card-foot">
                   <span className="cv-updated">
                     <Icon name="clock" size={13} strokeWidth={2} /> {formatDateTime(cv.updatedAt)}
                   </span>
-                  <Link className="cv-open-link" to={`/cvs/${cv.id}`}>
-                    Open <Icon name="chevR" size={13} strokeWidth={2.2} />
-                  </Link>
+                  <span className={`chip ${cv.isArchived ? '' : 'ok'}`}>
+                    {cv.isArchived ? 'Archived' : 'Active'}
+                  </span>
                 </div>
               </article>
             ))}

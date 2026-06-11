@@ -1183,6 +1183,7 @@ tbody tr:hover td {
 }
 
 .cv-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 20px;
@@ -1191,6 +1192,86 @@ tbody tr:hover td {
   background: var(--srf);
   box-shadow: var(--shadow);
   text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+.cv-card:hover {
+  border-color: var(--acc-mid);
+  box-shadow: 0 1px 2px rgba(52, 42, 22, 0.05), 0 14px 30px -16px rgba(52, 42, 22, 0.22);
+}
+
+.cv-card:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.cv-menu-anchor {
+  position: relative;
+}
+
+.icon-button.held {
+  background: var(--brd-soft);
+  color: var(--ink);
+}
+
+.card-menu {
+  position: absolute;
+  top: 38px;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 170px;
+  padding: 6px;
+  border: 1px solid var(--brd);
+  border-radius: 12px;
+  background: var(--srf);
+  box-shadow: var(--shadow);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-item svg {
+  color: var(--mut);
+}
+
+.menu-item:hover {
+  background: var(--brd-soft);
+  text-decoration: none;
+}
+
+.menu-item.danger {
+  color: var(--danger);
+}
+
+.menu-item.danger svg {
+  color: var(--danger);
+}
+
+.menu-item.danger:hover {
+  background: var(--danger-soft);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--brd-soft);
 }
 
 .cv-card-top {

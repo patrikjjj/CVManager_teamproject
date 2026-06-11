@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using CvManager.Common.Exceptions;
+using CvManager.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace CvManager.Common.Security;
 
@@ -10,11 +12,13 @@ namespace CvManager.Common.Security;
 public class CurrentUserService : ICurrentUserAccessor
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly AppDbContext _dbContext;
     private CurrentUser? _cachedUser;
 
-    public CurrentUserService(IHttpContextAccessor httpContextAccessor)
+    public CurrentUserService(IHttpContextAccessor httpContextAccessor, AppDbContext dbContext)
     {
         _httpContextAccessor = httpContextAccessor;
+        _dbContext = dbContext;
     }
 
     public CurrentUser GetRequiredUser()
@@ -36,14 +40,19 @@ public class CurrentUserService : ICurrentUserAccessor
             throw Unauthorized();
         }
 
-        // Admin is role-driven: the ADMIN role claim is the single source of truth,
-        // populated at login from the user's database roles (see AuthService.Login).
-        var admin = principal.IsInRole(AppRoles.Admin);
+        var user = _dbContext.Users
+            .Include(candidate => candidate.Roles)
+            .AsNoTracking()
+            .FirstOrDefault(candidate => candidate.Id == userId && candidate.DeletedAt == null)
+            ?? throw Unauthorized();
+
+        // Roles stored in the database are the single source of truth for authorization.
+        var admin = user.Roles.Any(role => role.Name == AppRoles.Admin);
 
         _cachedUser = new CurrentUser(
             userId,
-            principal.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
-            principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
+            user.Email,
+            user.DisplayName,
             admin);
         return _cachedUser;
     }

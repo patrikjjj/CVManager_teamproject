@@ -1,0 +1,106 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+import { Cv } from './cvApi';
+import { CvDocument } from './CvDocument';
+
+// The on-screen CV preview (`.doc`) is the single source of truth. To download
+// it we rasterize that exact DOM with html2canvas and place it into an A4 PDF
+// with jsPDF — no separate PDF template that could drift from the preview.
+//
+// `.doc` is 794px wide, which is A4 width at 96 DPI, so the capture maps cleanly
+// onto an A4 page. The same `CvDocument` component + global `styles.css` are used
+// here as on the preview screen, so the result matches what the user sees.
+
+const A4_WIDTH_MM = 210;
+const A4_HEIGHT_MM = 297;
+// `.doc` native width in CSS pixels (see styles.css `.doc { width: 794px }`).
+const DOC_WIDTH_PX = 794;
+
+function sanitizeFilename(name: string) {
+  const cleaned = name
+    .replace(/[\\/:*?"<>|]/g, ' ') // characters not allowed in file systems
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || 'cv';
+}
+
+async function waitForAssets(node: HTMLElement) {
+  // Make sure fonts are loaded so text is measured/rendered correctly.
+  if (document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+  // Make sure any images inside the preview have finished loading.
+  const images = Array.from(node.querySelectorAll('img'));
+  await Promise.all(
+    images.map((img) =>
+      img.complete
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          })
+    )
+  );
+}
+
+/**
+ * Render the CV preview off-screen, capture it, and trigger an immediate
+ * download of the matching A4 PDF. Used by both the dashboard overflow menu and
+ * the CV preview screen so the output is identical from either entry point.
+ */
+export async function downloadCvPdf(cv: Cv): Promise<void> {
+  // Off-screen host so the capture is unaffected by page scroll/layout. It still
+  // lives in the document, so the global `styles.css` rules for `.doc` apply.
+  const host = document.createElement('div');
+  host.style.position = 'fixed';
+  host.style.left = '-10000px';
+  host.style.top = '0';
+  host.style.width = `${DOC_WIDTH_PX}px`;
+  host.style.background = '#ffffff';
+  document.body.appendChild(host);
+
+  const root = createRoot(host);
+
+  try {
+    await new Promise<void>((resolve) => {
+      root.render(createElement(CvDocument, { title: cv.title, content: cv.content }));
+      // Two frames lets React commit and the browser lay the document out.
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+
+    const docNode = (host.querySelector('.doc') as HTMLElement) ?? host;
+    await waitForAssets(docNode);
+
+    const canvas = await html2canvas(docNode, {
+      scale: 2, // sharper text/lines than the default 1x
+      backgroundColor: '#ffffff', // include the paper background
+      useCORS: true,
+      logging: false
+    });
+
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const imgWidth = A4_WIDTH_MM;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    const imgData = canvas.toDataURL('image/png');
+
+    // Place the capture at full A4 width; if it is taller than one page, add
+    // further pages by shifting the same image up by one page height each time.
+    let heightLeft = imgHeight;
+    let position = 0;
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= A4_HEIGHT_MM;
+    while (heightLeft > 0) {
+      position -= A4_HEIGHT_MM;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= A4_HEIGHT_MM;
+    }
+
+    pdf.save(`${sanitizeFilename(cv.title)}.pdf`);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}

@@ -1,25 +1,22 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
-import { FormField, TextInput } from '../../components/FormField';
+import { FormField } from '../../components/FormField';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { Roles } from '../auth/roles';
 import { formatDateTime } from '../../lib/formatters';
-import { AdminTabs } from './AdminTabs';
 import {
-  createUser,
   deleteUser,
   listUsers,
   type User,
-  updateUser,
   updateUserRoles
 } from './usersApi';
+import { AdminTabs } from './AdminTabs';
 
 type ModalState =
-  | { type: 'create' }
-  | { type: 'edit'; user: User }
+  | { type: 'role'; user: User }
   | { type: 'delete'; user: User }
   | null;
 
@@ -69,13 +66,8 @@ export function UsersPage() {
   return (
     <section className="page-section">
       <PageHeader
-        title="Admin"
-        description="Manage accounts, roles, and access."
-        actions={
-          <Button onClick={() => setModal({ type: 'create' })}>
-            <Icon name="plus" size={16} strokeWidth={2.2} /> Create user
-          </Button>
-        }
+        title="Admin Panel"
+        description="Manage users and workspace settings."
       />
 
       <AdminTabs />
@@ -132,9 +124,9 @@ export function UsersPage() {
                         <button
                           type="button"
                           className="icon-button sm"
-                          title="Edit user"
-                          aria-label="Edit user"
-                          onClick={() => setModal({ type: 'edit', user })}
+                          title="Change role"
+                          aria-label="Change role"
+                          onClick={() => setModal({ type: 'role', user })}
                         >
                           <Icon name="pen" size={15} />
                         </button>
@@ -157,20 +149,11 @@ export function UsersPage() {
         </div>
       )}
 
-      {modal?.type === 'create' ? (
-        <CreateUserModal onCancel={() => setModal(null)} onSubmit={(payload) => handleMutation(() => createUser(payload).then(() => undefined))} />
-      ) : null}
-
-      {modal?.type === 'edit' ? (
-        <EditUserModal
+      {modal?.type === 'role' ? (
+        <RoleUserModal
           user={modal.user}
           onCancel={() => setModal(null)}
-          onSubmit={(payload) =>
-            handleMutation(async () => {
-              await updateUser(modal.user.id, payload);
-              await updateUserRoles(modal.user.id, { roles: [payload.role] });
-            })
-          }
+          onSubmit={(role) => handleMutation(() => updateUserRoles(modal.user.id, { roles: [role] }).then(() => undefined))}
         />
       ) : null}
 
@@ -185,115 +168,15 @@ export function UsersPage() {
   );
 }
 
-type CreateUserPayload = {
-  email: string;
-  displayName: string;
-  password: string;
-  roles: string[];
-};
-
-function CreateUserModal({
-  onCancel,
-  onSubmit
-}: {
-  onCancel: () => void;
-  onSubmit: (payload: CreateUserPayload) => Promise<void>;
-}) {
-  const [email, setEmail] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState<string>(Roles.User);
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setSubmitting(true);
-    setError('');
-    try {
-      await onSubmit({
-        email: email.trim(),
-        displayName: displayName.trim(),
-        password,
-        roles: [role]
-      });
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Could not create user');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <Modal title="Create User" onCancel={onCancel}>
-      <form className="form-stack" onSubmit={handleSubmit}>
-        {error ? <ErrorMessage message={error} /> : null}
-        <FormField label="Email" htmlFor="create-user-email">
-          <TextInput
-            id="create-user-email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </FormField>
-        <FormField label="Display Name" htmlFor="create-user-display-name">
-          <TextInput
-            id="create-user-display-name"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            required
-          />
-        </FormField>
-        <FormField label="Password" htmlFor="create-user-password">
-          <TextInput
-            id="create-user-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            minLength={6}
-            required
-          />
-        </FormField>
-        <FormField label="Role" htmlFor="create-user-role">
-          <select
-            id="create-user-role"
-            className="text-input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            {roleOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </FormField>
-        <div className="page-actions">
-          <Button type="submit" disabled={submitting}>
-            {submitting ? 'Creating...' : 'Create'}
-          </Button>
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function EditUserModal({
+function RoleUserModal({
   user,
   onCancel,
   onSubmit
 }: {
   user: User;
   onCancel: () => void;
-  onSubmit: (payload: { email: string; displayName: string; password?: string; role: string }) => Promise<void>;
+  onSubmit: (role: string) => Promise<void>;
 }) {
-  const [email, setEmail] = useState(user.email);
-  const [displayName, setDisplayName] = useState(user.displayName);
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState<string>(user.roles[0] ?? Roles.User);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -303,37 +186,28 @@ function EditUserModal({
     setSubmitting(true);
     setError('');
     try {
-      await onSubmit({
-        email: email.trim(),
-        displayName: displayName.trim(),
-        password: password.length > 0 ? password : undefined,
-        role
-      });
+      await onSubmit(role);
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Could not update user');
+      setError(exception instanceof Error ? exception.message : 'Could not update user role');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Modal title={`Edit ${user.displayName}`} onCancel={onCancel}>
+    <Modal title={`Change Role: ${user.displayName}`} onCancel={onCancel}>
       <form className="form-stack" onSubmit={handleSubmit}>
         {error ? <ErrorMessage message={error} /> : null}
-        <FormField label="Display Name" htmlFor="edit-user-display-name">
-          <TextInput
-            id="edit-user-display-name"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            required
-          />
-        </FormField>
-        <FormField label="Email" htmlFor="edit-user-email">
-          <TextInput id="edit-user-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-        </FormField>
-        <FormField label="Role" htmlFor="edit-user-role">
+        <div className="user-cell">
+          <span className="avatar">{initialsFor(user)}</span>
+          <span className="user-meta">
+            <strong>{user.displayName}</strong>
+            <span>{user.email}</span>
+          </span>
+        </div>
+        <FormField label="Role" htmlFor="user-role">
           <select
-            id="edit-user-role"
+            id="user-role"
             className="text-input"
             value={role}
             onChange={(event) => setRole(event.target.value)}
@@ -345,19 +219,9 @@ function EditUserModal({
             ))}
           </select>
         </FormField>
-        <FormField label="New Password (optional)" htmlFor="edit-user-password">
-          <TextInput
-            id="edit-user-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            minLength={6}
-            placeholder="Leave blank to keep current password"
-          />
-        </FormField>
         <div className="page-actions">
           <Button type="submit" disabled={submitting}>
-            {submitting ? 'Saving...' : 'Save'}
+            {submitting ? 'Saving...' : 'Save role'}
           </Button>
           <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
             Cancel
@@ -397,7 +261,7 @@ function DeleteUserModal({
     <Modal title={`Delete User: ${user.displayName}`} onCancel={onCancel}>
       <form className="form-stack" onSubmit={handleSubmit}>
         {error ? <ErrorMessage message={error} /> : null}
-        <p className="muted">Do you want to delete user {user.displayName}? This action permanently removes the user account.</p>
+        <p className="muted">Do you want to delete user {user.displayName}? The account will be hidden from admins and blocked from signing in.</p>
         <div className="page-actions">
           <Button type="submit" disabled={submitting}>
             {submitting ? 'Deleting...' : 'Delete User'}

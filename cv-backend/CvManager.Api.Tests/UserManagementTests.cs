@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Pagination;
 using CvManager.Common.Security;
@@ -34,45 +33,6 @@ public class UserManagementTests
     }
 
     [Fact]
-    public void AdminCanCreateUserWithRoleAndHashedPassword()
-    {
-        var harness = CreateHarness();
-
-        var created = harness.UserService.CreateUser(
-            new CreateUserRequest(
-                "new.user@example.com",
-                "New User",
-                "secret6",
-                new List<string> { AppRoles.User }));
-
-        var createdEntity = harness.DbContext.Users.Include(user => user.Roles)
-            .Single(user => user.Id == created.Id);
-
-        Assert.Equal("new.user@example.com", created.Email);
-        Assert.Equal("New User", created.DisplayName);
-        Assert.Contains(AppRoles.User, created.Roles);
-        Assert.NotEqual("secret6", createdEntity.PasswordHash);
-        Assert.NotEmpty(createdEntity.PasswordHash);
-    }
-
-    [Fact]
-    public void AdminCanUpdateUserIncludingPassword()
-    {
-        var harness = CreateHarness();
-        var before = harness.DbContext.Users.Single(user => user.Id == BobId);
-        var oldHash = before.PasswordHash;
-
-        var updated = harness.UserService.UpdateUser(
-            BobId,
-            new UpdateUserRequest("bob.updated@example.com", "Bob Updated", "newpw6"));
-
-        var entity = harness.DbContext.Users.Single(user => user.Id == BobId);
-        Assert.Equal("bob.updated@example.com", updated.Email);
-        Assert.Equal("Bob Updated", updated.DisplayName);
-        Assert.NotEqual(oldHash, entity.PasswordHash);
-    }
-
-    [Fact]
     public void AdminCanChangeUsersRole()
     {
         var harness = CreateHarness();
@@ -86,13 +46,17 @@ public class UserManagementTests
     }
 
     [Fact]
-    public void AdminCanDeleteUser()
+    public void AdminSoftDeletesUser()
     {
         var harness = CreateHarness();
 
         harness.UserService.DeleteUser(BobId);
 
-        Assert.False(harness.DbContext.Users.Any(user => user.Id == BobId));
+        var deleted = harness.DbContext.Users.Single(user => user.Id == BobId);
+        var listedUsers = harness.UserService.ListUsers(new PageRequest()).Items;
+
+        Assert.NotNull(deleted.DeletedAt);
+        Assert.DoesNotContain(listedUsers, user => user.Id == BobId);
     }
 
     [Fact]
@@ -105,34 +69,6 @@ public class UserManagementTests
 
         Assert.NotNull(authorize);
         Assert.Equal(AppRoles.Admin, authorize!.Roles);
-    }
-
-    [Fact]
-    public void CreateUserRequestRejectsPasswordsShorterThanSix()
-    {
-        var constructor = typeof(CreateUserRequest).GetConstructors().Single();
-        var passwordParameter = constructor.GetParameters().Single(parameter =>
-            string.Equals(parameter.Name, "password", StringComparison.OrdinalIgnoreCase));
-        var minLength = passwordParameter.GetCustomAttributes(typeof(MinLengthAttribute), inherit: false)
-            .OfType<MinLengthAttribute>()
-            .SingleOrDefault();
-
-        Assert.NotNull(minLength);
-        Assert.Equal(6, minLength!.Length);
-    }
-
-    [Fact]
-    public void UpdateUserRequestRejectsPasswordsShorterThanSix()
-    {
-        var constructor = typeof(UpdateUserRequest).GetConstructors().Single();
-        var passwordParameter = constructor.GetParameters().Single(parameter =>
-            string.Equals(parameter.Name, "password", StringComparison.OrdinalIgnoreCase));
-        var minLength = passwordParameter.GetCustomAttributes(typeof(MinLengthAttribute), inherit: false)
-            .OfType<MinLengthAttribute>()
-            .SingleOrDefault();
-
-        Assert.NotNull(minLength);
-        Assert.Equal(6, minLength!.Length);
     }
 
     [Fact]
@@ -192,7 +128,7 @@ public class UserManagementTests
         var accessor = new FixedCurrentUserAccessor(
             new CurrentUser(AdminId, "admin@example.com", "Admin User", Admin: true));
 
-        var service = new UserService(dbContext, hasher, accessor);
+        var service = new UserService(dbContext, accessor);
         return new UserTestHarness(dbContext, service);
     }
 

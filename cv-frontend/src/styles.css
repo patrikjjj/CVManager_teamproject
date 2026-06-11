@@ -2188,7 +2188,7 @@ tbody tr:hover td {
 }
 
 /* ============================================================
-   Admin — tabs + table cells
+   Admin tabs, tables, and settings
    ============================================================ */
 
 .tabs {
@@ -2276,10 +2276,6 @@ tbody tr:hover td {
 .td-actions {
   text-align: right;
 }
-
-/* ============================================================
-   Admin settings — rows with toggle / stepper
-   ============================================================ */
 
 .settings-card {
   padding: 4px 24px;

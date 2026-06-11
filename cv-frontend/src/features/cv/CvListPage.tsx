@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
 import { createCv, Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
+import { downloadCvPdf } from './cvPdf';
 
 const PAGE_SIZE = 10;
 
@@ -63,6 +64,7 @@ export function CvListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
   useEffect(() => {
     loadCvs();
@@ -120,7 +122,7 @@ export function CvListPage() {
   function listParams(targetPage: number) {
     return {
       archived,
-      ownerUserId: currentUser && !currentUser.admin ? currentUser.userId : undefined,
+      ownerUserId: currentUser?.userId,
       page: targetPage,
       size: PAGE_SIZE,
       sortBy,
@@ -160,6 +162,19 @@ export function CvListPage() {
     }
   }
 
+  async function handleDownloadPdf(cv: Cv) {
+    setOpenMenu(null);
+    setDownloadingId(cv.id);
+    setError('');
+    try {
+      await downloadCvPdf(cv);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : 'Download failed');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   async function handleDuplicate(cv: Cv) {
     setOpenMenu(null);
     setDuplicatingId(cv.id);
@@ -182,7 +197,7 @@ export function CvListPage() {
 
   const startItem = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalItems);
-  const scope = currentUser?.admin ? 'all users' : currentUser?.email ?? 'your account';
+  const scope = currentUser?.email ?? 'your account';
   const activeSort = `${sortBy}:${sortDirection}`;
 
   return (
@@ -300,6 +315,15 @@ export function CvListPage() {
                           onClick={() => handleDuplicate(cv)}
                         >
                           <Icon name="copy" size={15} /> {duplicatingId === cv.id ? 'Duplicating...' : 'Duplicate'}
+                        </button>
+                        <button
+                          type="button"
+                          className="menu-item"
+                          role="menuitem"
+                          disabled={downloadingId === cv.id}
+                          onClick={() => handleDownloadPdf(cv)}
+                        >
+                          <Icon name="download" size={15} /> {downloadingId === cv.id ? 'Preparing...' : 'Download PDF'}
                         </button>
                         <div className="menu-sep" />
                         <button

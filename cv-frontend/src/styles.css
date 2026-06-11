@@ -1074,20 +1074,8 @@ tbody tr:hover td {
 }
 
 /* ============================================================
-   AI rail / actions
+   AI badges / hints (used in modal heads and the role dialog)
    ============================================================ */
-
-.ai-panel {
-  display: grid;
-  gap: 14px;
-}
-
-.ai-rail-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  margin: 0;
-}
 
 .ai-badge {
   display: inline-flex;
@@ -1099,99 +1087,6 @@ tbody tr:hover td {
   border-radius: 11px;
   background: var(--acc);
   color: #fff;
-}
-
-.ai-rail-head strong {
-  display: block;
-  font-size: 14.5px;
-  font-weight: 800;
-}
-
-.ai-rail-head span {
-  display: block;
-  margin-top: 1px;
-  color: var(--mut);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.action-list {
-  display: grid;
-  gap: 8px;
-}
-
-.ai-action {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid var(--brd);
-  border-radius: 12px;
-  background: var(--srf);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-
-.ai-action:hover:not(:disabled) {
-  border-color: var(--acc);
-  background: var(--acc-soft);
-}
-
-.ai-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.ai-action-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--acc-soft);
-  color: var(--acc-ink);
-}
-
-.ai-action-txt {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.ai-action-txt strong {
-  color: var(--ink);
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.ai-action-txt span {
-  margin-top: 1px;
-  color: var(--mut);
-  font-size: 12px;
-}
-
-.ai-rail-foot {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin-top: 2px;
-  padding: 10px 11px;
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--mut);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.ai-rail-foot svg {
-  flex: none;
-  margin-top: 2px;
 }
 
 .ai-hint {
@@ -1552,37 +1447,6 @@ tbody tr:hover td {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-}
-
-/* Compact summary card shown in the AI rail */
-.eval-summary-card {
-  gap: 10px;
-}
-
-.eval-summary-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.eval-score-pill {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--acc-ink);
-}
-
-.eval-score-pill span {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mut);
-}
-
-.eval-verdict {
-  font-size: 13px;
-  font-weight: 700;
 }
 
 /* ============================================================
@@ -2150,13 +2014,12 @@ tbody tr:hover td {
 }
 
 /* ============================================================
-   Editor — section nav + form cards
+   Editor — tabs, live preview, form cards
    ============================================================ */
 
 .editor-section {
   display: grid;
-  gap: 18px;
-  max-width: 1100px;
+  gap: 16px;
 }
 
 .editor-head {
@@ -2190,33 +2053,107 @@ tbody tr:hover td {
   font-weight: 800;
 }
 
-.editor-cols {
+.editor-layout {
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr) 300px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 24px;
   align-items: start;
 }
 
-.ai-rail {
-  position: sticky;
-  top: 24px;
+.editor-layout.stacked {
+  grid-template-columns: 1fr;
 }
 
-.sec-nav {
-  position: sticky;
-  top: 24px;
+.editor-pane {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Tab strip — horizontal pills that scroll on narrow screens. */
+.editor-tabs {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 14px 10px;
-  border: 1px solid var(--brd);
-  border-radius: var(--r);
-  background: var(--srf);
-  box-shadow: var(--shadow);
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
 }
 
-.sec-nav-title {
-  padding: 0 10px 8px;
+.editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 38px;
+  padding: 7px 13px;
+  border: 1px solid var(--brd);
+  border-radius: 999px;
+  background: var(--srf);
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.editor-tab:hover {
+  border-color: var(--mut);
+  color: var(--ink);
+}
+
+.editor-tab.active {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+
+.editor-tab:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.tab-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--brd);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+}
+
+.editor-tab.active .tab-dot {
+  border-color: var(--acc-mid);
+}
+
+.tab-dot.done {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.editor-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Sticky live preview column (desktop). */
+.editor-preview {
+  position: sticky;
+  top: 84px;
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.editor-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   color: var(--mut);
   font-size: 11px;
   font-weight: 700;
@@ -2224,47 +2161,17 @@ tbody tr:hover td {
   text-transform: uppercase;
 }
 
-.sec-item {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border-radius: var(--r-xs);
-  color: var(--mut);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
+.editor-preview-body {
+  max-height: calc(100vh - 124px);
+  overflow: auto;
+  padding: 6px 6px 10px;
+  border-radius: var(--r);
+  background: var(--bg);
+  border: 1px solid var(--brd);
 }
 
-.sec-item:hover {
-  background: var(--brd-soft);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.sec-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 17px;
-  height: 17px;
-  border: 1.5px solid var(--brd);
-  border-radius: 50%;
-  background: transparent;
-  color: #fff;
-}
-
-.sec-dot.done {
-  background: var(--ok);
-  border-color: var(--ok);
-}
-
-.editor-main {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
+.editor-preview-mobile {
+  padding: 8px 0 4px;
 }
 
 .form-card {
@@ -2624,27 +2531,16 @@ tbody tr:hover td {
   }
 }
 
-@media (max-width: 1180px) {
-  .editor-cols {
-    grid-template-columns: minmax(0, 1fr) 290px;
-  }
-
-  .sec-nav {
-    display: none;
+@media (max-width: 1140px) {
+  .editor-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
   }
 }
 
 @media (max-width: 900px) {
   .detail-grid {
     grid-template-columns: 1fr;
-  }
-
-  .editor-cols {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-rail {
-    position: static;
   }
 }
 

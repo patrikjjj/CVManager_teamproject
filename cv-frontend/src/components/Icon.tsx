@@ -80,6 +80,12 @@ const paths: Record<string, JSX.Element> = {
       <path d="M5 15.5V6.8A1.8 1.8 0 016.8 5h8.7" />
     </>
   ),
+  download: (
+    <>
+      <path d="M12 4v10m0 0l-4-4m4 4l4-4" />
+      <path d="M5 18.5h14" />
+    </>
+  ),
   dots: (
     <g fill="currentColor" stroke="none">
       <circle cx="5.5" cy="12" r="1.45" />

@@ -333,18 +333,40 @@ export function CvEditPage() {
             <div className="field-grid" style={{ marginTop: isEdit ? 0 : 14 }}>
               <div className="full">
                 <FormField label="Full name" htmlFor="pd-name">
-                  <TextInput id="pd-name" value={pd.fullName ?? ''} onChange={e => setPd({ fullName: e.target.value })} />
+                  <TextInput
+                    id="pd-name"
+                    value={pd.fullName ?? ''}
+                    onChange={e => setPd({ fullName: e.target.value })}
+                    placeholder="John Smith"
+                  />
                 </FormField>
               </div>
               <FormField label="Email" htmlFor="pd-email">
-                <TextInput id="pd-email" value={pd.email ?? ''} onChange={e => setPd({ email: e.target.value })} />
+                <TextInput
+                  id="pd-email"
+                  type="email"
+                  value={pd.email ?? ''}
+                  onChange={e => setPd({ email: e.target.value })}
+                  placeholder="name@example.com"
+                />
               </FormField>
               <FormField label="Phone" htmlFor="pd-phone">
-                <TextInput id="pd-phone" value={pd.phone ?? ''} onChange={e => setPd({ phone: e.target.value })} />
+                <TextInput
+                  id="pd-phone"
+                  type="tel"
+                  value={pd.phone ?? ''}
+                  onChange={e => setPd({ phone: e.target.value })}
+                  placeholder="+1 555 123 4567"
+                />
               </FormField>
               <div className="full">
                 <FormField label="Location" htmlFor="pd-location">
-                  <TextInput id="pd-location" value={pd.location ?? ''} onChange={e => setPd({ location: e.target.value })} />
+                  <TextInput
+                    id="pd-location"
+                    value={pd.location ?? ''}
+                    onChange={e => setPd({ location: e.target.value })}
+                    placeholder="New York, NY"
+                  />
                 </FormField>
               </div>
             </div>
@@ -378,21 +400,28 @@ export function CvEditPage() {
               <>
                 <div className="field-grid">
                   <FormField label="Title" htmlFor={`work-title-${i}`}>
-                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} />
+                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
                   </FormField>
                   <FormField label="Employer" htmlFor={`work-employer-${i}`}>
-                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} />
+                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
                   </FormField>
                   <FormField label="Start date" htmlFor={`work-start-${i}`}>
-                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} />
+                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
                   </FormField>
                   <FormField label="End date" htmlFor={`work-end-${i}`}>
-                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} />
+                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} placeholder="Present" />
                   </FormField>
                 </div>
                 <label className="form-field" htmlFor={`work-desc-${i}`}>
                   <span>Description</span>
-                  <textarea id={`work-desc-${i}`} className="text-input" rows={2} value={entry.description ?? ''} onChange={e => update(setWork, i, { description: e.target.value })} />
+                  <textarea
+                    id={`work-desc-${i}`}
+                    className="text-input"
+                    rows={2}
+                    value={entry.description ?? ''}
+                    onChange={e => update(setWork, i, { description: e.target.value })}
+                    placeholder="Built and maintained customer-facing web applications."
+                  />
                 </label>
               </>
             )}
@@ -411,21 +440,21 @@ export function CvEditPage() {
               <>
                 <div className="full">
                   <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
-                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} />
+                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
                   </FormField>
                 </div>
                 <div className="field-grid">
                   <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
-                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} />
+                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
                   </FormField>
                   <FormField label="Field" htmlFor={`edu-field-${i}`}>
-                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} />
+                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
                   </FormField>
                   <FormField label="Start year" htmlFor={`edu-start-${i}`}>
-                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} />
+                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} placeholder="2020" />
                   </FormField>
                   <FormField label="End year" htmlFor={`edu-end-${i}`}>
-                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} />
+                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} placeholder="2024" />
                   </FormField>
                 </div>
               </>
@@ -444,10 +473,10 @@ export function CvEditPage() {
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Skill" htmlFor={`skill-name-${i}`}>
-                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} />
+                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
                 </FormField>
                 <FormField label="Level" htmlFor={`skill-level-${i}`}>
-                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} />
+                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
                 </FormField>
               </div>
             )}
@@ -465,10 +494,10 @@ export function CvEditPage() {
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Language" htmlFor={`lang-name-${i}`}>
-                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} />
+                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
                 </FormField>
                 <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
-                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} />
+                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
                 </FormField>
               </div>
             )}
@@ -486,10 +515,10 @@ export function CvEditPage() {
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Label" htmlFor={`link-label-${i}`}>
-                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} />
+                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
                 </FormField>
                 <FormField label="URL" htmlFor={`link-url-${i}`}>
-                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} />
+                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
                 </FormField>
               </div>
             )}

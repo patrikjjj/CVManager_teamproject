@@ -39,7 +39,13 @@ export function LoginPage() {
         <PageHeader title="Welcome back" description="Sign in to manage your CVs." />
         <form className="form-stack" onSubmit={handleSubmit}>
           <FormField label="Email" htmlFor="email">
-            <TextInput id="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <TextInput
+              id="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@example.com"
+            />
           </FormField>
           <FormField label="Password" htmlFor="password">
             <TextInput
@@ -47,6 +53,7 @@ export function LoginPage() {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
             />
           </FormField>
           {error ? <ErrorMessage message={error} /> : null}

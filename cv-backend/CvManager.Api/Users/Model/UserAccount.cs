@@ -11,6 +11,8 @@ public class UserAccount
     public string PasswordHash { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; }
+
+    public DateTime? DeletedAt { get; set; }
     
     public virtual ICollection<Role> Roles { get; set; } = new List<Role>();
 }

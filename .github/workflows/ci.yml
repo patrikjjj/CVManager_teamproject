@@ -52,3 +52,6 @@ jobs:
       # Runs "tsc && vite build": a type error or a broken build fails the job.
       - name: Build (type-check + bundle)
         run: npm run build
+
+      - name: Test
+        run: npm test

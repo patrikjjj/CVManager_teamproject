@@ -122,7 +122,7 @@ export function CvListPage() {
   function listParams(targetPage: number) {
     return {
       archived,
-      ownerUserId: currentUser && !currentUser.admin ? currentUser.userId : undefined,
+      ownerUserId: currentUser?.userId,
       page: targetPage,
       size: PAGE_SIZE,
       sortBy,
@@ -197,7 +197,7 @@ export function CvListPage() {
 
   const startItem = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalItems);
-  const scope = currentUser?.admin ? 'all users' : currentUser?.email ?? 'your account';
+  const scope = currentUser?.email ?? 'your account';
   const activeSort = `${sortBy}:${sortDirection}`;
 
   return (

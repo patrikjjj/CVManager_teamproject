@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -23,17 +24,9 @@ public static class SqlMigrator
         {
             EnsureHistoryTable(context);
             var applied = GetAppliedVersions(context);
-
             var assembly = typeof(SqlMigrator).Assembly;
-            var migrations = assembly.GetManifestResourceNames()
-                .Where(name => name.Contains(MigrationsMarker, StringComparison.Ordinal)
-                    && name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
-                .Select(name => new Migration(name, FileNameOf(name)))
-                .OrderBy(migration => migration.Version)
-                .ThenBy(migration => migration.FileName, StringComparer.Ordinal)
-                .ToList();
 
-            foreach (var migration in migrations)
+            foreach (var migration in DiscoverMigrations(assembly))
             {
                 if (applied.Contains(migration.FileName))
                 {
@@ -41,28 +34,7 @@ public static class SqlMigrator
                 }
 
                 var sql = ReadResource(assembly, migration.ResourceName);
-
-                using var transaction = connection.BeginTransaction();
-
-                using (var command = connection.CreateCommand())
-                {
-                    command.Transaction = transaction;
-                    command.CommandText = sql;
-                    command.ExecuteNonQuery();
-                }
-
-                using (var record = connection.CreateCommand())
-                {
-                    record.Transaction = transaction;
-                    record.CommandText = "INSERT INTO schema_history (version) VALUES (@version)";
-                    var parameter = record.CreateParameter();
-                    parameter.ParameterName = "version";
-                    parameter.Value = migration.FileName;
-                    record.Parameters.Add(parameter);
-                    record.ExecuteNonQuery();
-                }
-
-                transaction.Commit();
+                ApplyMigration(connection, migration, sql);
                 logger.LogInformation("Applied migration {Migration}", migration.FileName);
             }
         }
@@ -73,6 +45,45 @@ public static class SqlMigrator
                 connection.Close();
             }
         }
+    }
+
+    // Finds the embedded V*.sql migration scripts, ordered by version then file name.
+    private static List<Migration> DiscoverMigrations(Assembly assembly)
+    {
+        return assembly.GetManifestResourceNames()
+            .Where(name => name.Contains(MigrationsMarker, StringComparison.Ordinal)
+                && name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+            .Select(name => new Migration(name, FileNameOf(name)))
+            .OrderBy(migration => migration.Version)
+            .ThenBy(migration => migration.FileName, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // Runs one migration's SQL and records it in schema_history within a single transaction,
+    // so a failure leaves neither the schema change nor its history row behind.
+    private static void ApplyMigration(DbConnection connection, Migration migration, string sql)
+    {
+        using var transaction = connection.BeginTransaction();
+
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
+
+        using (var record = connection.CreateCommand())
+        {
+            record.Transaction = transaction;
+            record.CommandText = "INSERT INTO schema_history (version) VALUES (@version)";
+            var parameter = record.CreateParameter();
+            parameter.ParameterName = "version";
+            parameter.Value = migration.FileName;
+            record.Parameters.Add(parameter);
+            record.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     private static void EnsureHistoryTable(AppDbContext context)

@@ -65,7 +65,7 @@ frank@example.com / user123
 The demo database includes 3-5 mock CVs per seeded user, respecting the default
 `cv.maxPerUser = 5` application setting.
 
-CV endpoints:
+CV endpoints for authenticated users, scoped to the caller's own CVs:
 
 ```text
 GET  /api/cvs
@@ -86,13 +86,14 @@ title
 file
 ```
 
-Admin/settings and user endpoints:
+Admin panel endpoints:
 
 ```text
 GET /api/admin/settings
 PUT /api/admin/settings/{key}
 GET /api/users
-GET /api/users/{id}
+PUT /api/users/{id}/roles
+DELETE /api/users/{id}
 ```
 
 AI placeholder endpoints:

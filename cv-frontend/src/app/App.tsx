@@ -120,7 +120,7 @@ export function App() {
                 className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
               >
                 <Icon name="doc" size={17} />
-                <span>{isAdmin ? 'CVs' : 'My CVs'}</span>
+                <span>My CVs</span>
               </NavLink>
               <NavLink
                 to="/profile"
@@ -142,7 +142,10 @@ export function App() {
           ) : null}
         </nav>
 
-        <div className="sidebar-footer">
+      </aside>
+
+      <main className="main-content">
+        <div className="main-topbar">
           {user ? (
             <div className="user-block">
               <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
@@ -150,20 +153,18 @@ export function App() {
                 <strong>{user.displayName}</strong>
                 <span>{user.email}</span>
               </span>
-              <button className="icon-button" type="button" onClick={handleLogout} title="Log out" aria-label="Log out">
+              <button className="button secondary small" type="button" onClick={handleLogout} aria-label="Log out">
                 <Icon name="out" size={16} />
+                <span>Log out</span>
               </button>
             </div>
           ) : (
-            <NavLink to="/login" className="nav-link">
-              <Icon name="user" size={17} />
+            <NavLink to="/login" className="button secondary small">
+              <Icon name="user" size={16} />
               <span>Log in</span>
             </NavLink>
           )}
         </div>
-      </aside>
-
-      <main className="main-content">
         <Outlet />
       </main>
     </div>

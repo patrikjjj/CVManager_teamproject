@@ -6,9 +6,9 @@ using CvManager.Common.Exceptions;
 
 namespace CvManager.Ai.Service;
 
-// Calls an OpenAI-style "/chat/completions" endpoint. Works unchanged against Gemini's
-// OpenAI-compatible endpoint or a real OpenAI key; only AiOptions (base URL, key, model)
-// differ. The base address and bearer token are configured on the typed HttpClient in
+// Calls an OpenAI-style "/chat/completions" endpoint. Targets the OpenAI API by default but
+// works unchanged against any OpenAI-compatible endpoint; only AiOptions (base URL, key,
+// model) differ. The base address and bearer token are configured on the typed HttpClient in
 // Program.cs.
 public class OpenAiCompatibleAiService : IAiService
 {
@@ -37,6 +37,11 @@ public class OpenAiCompatibleAiService : IAiService
                 new ChatMessage("system", AiPrompts.SystemPrompt(actionType)),
                 new ChatMessage("user", AiPrompts.UserPrompt(actionType, input, jobPosition)),
             ],
+            // Evaluate-fit and the structured section actions return a JSON object; the summary
+            // rewrite returns plain prose.
+            ResponseFormat = AiPrompts.UsesJsonResponse(actionType)
+                ? new ResponseFormat("json_object")
+                : null,
         };
 
         try
@@ -73,7 +78,12 @@ public class OpenAiCompatibleAiService : IAiService
         public string Model { get; init; } = string.Empty;
 
         public List<ChatMessage> Messages { get; init; } = [];
+
+        [JsonPropertyName("response_format")]
+        public ResponseFormat? ResponseFormat { get; init; }
     }
+
+    private sealed record ResponseFormat([property: JsonPropertyName("type")] string Type);
 
     private sealed record ChatMessage(string Role, string Content);
 

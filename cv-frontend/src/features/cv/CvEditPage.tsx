@@ -6,8 +6,10 @@ import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
-import { AiSuggestion, CvSection, evaluateFit, improveSection, updateSuggestionStatus } from '../ai/aiApi';
+import { AiSuggestion, CvSection, evaluateFit, improveSection, parseSectionEntries, parseSummarySuggestion, updateSuggestionStatus } from '../ai/aiApi';
 import { AiAssistantRail } from '../ai/AiAssistantRail';
+import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
+import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
@@ -50,6 +52,29 @@ const aiSectionMap: Partial<Record<EditableSection, CvSection>> = {
   skills: 'skills'
 };
 
+// Per-section field definitions for the structured-list preview modal (Work/Education/Skills).
+// Summary is a single text field and uses its own before/after modal.
+const sectionFieldDefs: Partial<Record<EditableSection, FieldDef[]>> = {
+  education: [
+    { key: 'institution', label: 'Institution' },
+    { key: 'degree', label: 'Degree' },
+    { key: 'field', label: 'Field' },
+    { key: 'startYear', label: 'Start year' },
+    { key: 'endYear', label: 'End year' }
+  ],
+  workExperience: [
+    { key: 'title', label: 'Title' },
+    { key: 'employer', label: 'Employer' },
+    { key: 'startDate', label: 'Start date' },
+    { key: 'endDate', label: 'End date' },
+    { key: 'description', label: 'Description' }
+  ],
+  skills: [
+    { key: 'name', label: 'Skill' },
+    { key: 'level', label: 'Level' }
+  ]
+};
+
 export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -64,12 +89,13 @@ export function CvEditPage() {
   const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
   const [error, setError] = useState('');
 
-  const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
-  const [settingsLoading, setSettingsLoading] = useState(true);
+  const { aiEnabled, settingsLoading } = useRuntimeAiEnabled();
   const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
   const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
+  const [improveModalSection, setImproveModalSection] = useState<EditableSection | ''>('');
   const [applyingId, setApplyingId] = useState<number | null>(null);
   const [evaluation, setEvaluation] = useState<AiSuggestion | null>(null);
+  const [evalRole, setEvalRole] = useState('');
   const [evalRunning, setEvalRunning] = useState(false);
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
@@ -84,15 +110,6 @@ export function CvEditPage() {
       })
       .catch(() => setError('Could not load CV'));
   }, [id]);
-
-  useEffect(() => {
-    let active = true;
-    getRuntimeSettings()
-      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
-      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
-      .finally(() => { if (active) setSettingsLoading(false); });
-    return () => { active = false; };
-  }, []);
 
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
@@ -183,6 +200,8 @@ export function CvEditPage() {
     try {
       const suggestion = await improveSection(Number(id), backendSection);
       setSuggestions(current => ({ ...current, [section]: suggestion }));
+      // Every AI improvement is reviewed in a preview modal before it touches the form.
+      setImproveModalSection(section);
     } catch (ex) {
       setSectionErrors(current => ({
         ...current,
@@ -203,6 +222,7 @@ export function CvEditPage() {
       const cv = await getCv(id);
       updateContentFromResponse(cv);
       setSuggestions(current => ({ ...current, [section]: undefined }));
+      setImproveModalSection(current => (current === section ? '' : current));
       setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} updated from the AI suggestion.` }));
     } catch (ex) {
       setSectionErrors(current => ({
@@ -222,6 +242,7 @@ export function CvEditPage() {
       // Dismiss is best-effort; drop it from the UI regardless.
     }
     setSuggestions(current => ({ ...current, [section]: undefined }));
+    setImproveModalSection(current => (current === section ? '' : current));
   }
 
   async function handleRoleEval(role: string) {
@@ -240,6 +261,7 @@ export function CvEditPage() {
     try {
       const suggestion = await evaluateFit(Number(id), role);
       setEvaluation(suggestion);
+      setEvalRole(role);
     } catch (ex) {
       setRailError(ex instanceof Error ? ex.message : 'Role evaluation failed');
     } finally {
@@ -317,6 +339,14 @@ export function CvEditPage() {
     );
   }
 
+  // The section's current form entries, used as the "before" column in the preview modal.
+  function currentEntries(section: EditableSection): Record<string, unknown>[] {
+    if (section === 'education') return edu as unknown as Record<string, unknown>[];
+    if (section === 'workExperience') return work as unknown as Record<string, unknown>[];
+    if (section === 'skills') return skills as unknown as Record<string, unknown>[];
+    return [];
+  }
+
   function feedback(section: EditableSection) {
     const suggestion = suggestions[section];
     if (!sectionErrors[section] && !sectionNotices[section] && !suggestion) return null;
@@ -328,17 +358,17 @@ export function CvEditPage() {
           <div className="ai-suggestion">
             <div className="ai-suggestion-head">
               <Icon name="spark" size={14} />
-              <strong>AI suggestion</strong>
+              <strong>AI suggestion ready</strong>
               <span className="muted">Review before applying</span>
             </div>
-            <p className="ai-suggestion-text">{suggestion.suggestedText}</p>
+            <p className="ai-suggestion-text">
+              {section === 'summary'
+                ? 'The AI rewrote your summary and explained why.'
+                : `The AI reorganised your ${sectionLabels[section].toLowerCase()} into structured fields.`}
+            </p>
             <div className="section-actions">
-              <Button
-                type="button"
-                onClick={() => acceptSuggestion(section, suggestion)}
-                disabled={applyingId === suggestion.id}
-              >
-                {applyingId === suggestion.id ? 'Applying…' : 'Accept & apply'}
+              <Button type="button" onClick={() => setImproveModalSection(section)}>
+                Review AI changes
               </Button>
               <Button
                 type="button"
@@ -471,33 +501,7 @@ export function CvEditPage() {
             onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
             headerActions={sectionActions('workExperience')}
             renderItem={(entry, i) => (
-              <>
-                <div className="field-grid">
-                  <FormField label="Title" htmlFor={`work-title-${i}`}>
-                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
-                  </FormField>
-                  <FormField label="Employer" htmlFor={`work-employer-${i}`}>
-                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
-                  </FormField>
-                  <FormField label="Start date" htmlFor={`work-start-${i}`}>
-                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
-                  </FormField>
-                  <FormField label="End date" htmlFor={`work-end-${i}`}>
-                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} placeholder="Present" />
-                  </FormField>
-                </div>
-                <label className="form-field" htmlFor={`work-desc-${i}`}>
-                  <span>Description</span>
-                  <textarea
-                    id={`work-desc-${i}`}
-                    className="text-input"
-                    rows={2}
-                    value={entry.description ?? ''}
-                    onChange={e => update(setWork, i, { description: e.target.value })}
-                    placeholder="Built and maintained customer-facing web applications."
-                  />
-                </label>
-              </>
+              <WorkFields entry={entry} index={i} onChange={patch => update(setWork, i, patch)} />
             )}
           />
           {feedback('workExperience')}
@@ -511,27 +515,7 @@ export function CvEditPage() {
             onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
             headerActions={sectionActions('education')}
             renderItem={(entry, i) => (
-              <>
-                <div className="full">
-                  <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
-                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
-                  </FormField>
-                </div>
-                <div className="field-grid">
-                  <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
-                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
-                  </FormField>
-                  <FormField label="Field" htmlFor={`edu-field-${i}`}>
-                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
-                  </FormField>
-                  <FormField label="Start year" htmlFor={`edu-start-${i}`}>
-                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} placeholder="2020" />
-                  </FormField>
-                  <FormField label="End year" htmlFor={`edu-end-${i}`}>
-                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} placeholder="2024" />
-                  </FormField>
-                </div>
-              </>
+              <EducationFields entry={entry} index={i} onChange={patch => update(setEdu, i, patch)} />
             )}
           />
           {feedback('education')}
@@ -545,14 +529,7 @@ export function CvEditPage() {
             onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
             headerActions={sectionActions('skills')}
             renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Skill" htmlFor={`skill-name-${i}`}>
-                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
-                </FormField>
-                <FormField label="Level" htmlFor={`skill-level-${i}`}>
-                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
-                </FormField>
-              </div>
+              <SkillFields entry={entry} index={i} onChange={patch => update(setSkills, i, patch)} />
             )}
           />
           {feedback('skills')}
@@ -566,14 +543,7 @@ export function CvEditPage() {
             onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
             headerActions={sectionActions('languages')}
             renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Language" htmlFor={`lang-name-${i}`}>
-                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
-                </FormField>
-                <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
-                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
-                </FormField>
-              </div>
+              <LanguageFields entry={entry} index={i} onChange={patch => update(setLangs, i, patch)} />
             )}
           />
           {feedback('languages')}
@@ -587,14 +557,7 @@ export function CvEditPage() {
             onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
             headerActions={sectionActions('links')}
             renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Label" htmlFor={`link-label-${i}`}>
-                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
-                </FormField>
-                <FormField label="URL" htmlFor={`link-url-${i}`}>
-                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
-                </FormField>
-              </div>
+              <LinkFields entry={entry} index={i} onChange={patch => update(setLinks, i, patch)} />
             )}
           />
           {feedback('links')}
@@ -614,6 +577,7 @@ export function CvEditPage() {
           summaryRunning={aiBusySection === 'summary'}
           evalRunning={evalRunning}
           evaluation={evaluation?.suggestedText ?? ''}
+          evaluationRole={evalRole}
           onDismissEvaluation={() => setEvaluation(null)}
           notice={railNotice}
           error={railError}
@@ -621,6 +585,16 @@ export function CvEditPage() {
           onEvaluateRole={handleRoleEval}
         />
       </div>
+
+      <SectionImproveModals
+        section={improveModalSection}
+        suggestions={suggestions}
+        summaryOriginal={content.summary ?? ''}
+        currentEntries={currentEntries}
+        applyingId={applyingId}
+        onAccept={acceptSuggestion}
+        onClose={() => setImproveModalSection('')}
+      />
     </form>
   );
 }
@@ -659,4 +633,190 @@ function RepeatableCard<T>({ id, title, entryLabel, items, onAdd, onRemove, head
       </button>
     </section>
   );
+}
+
+// Loads the runtime "AI enabled" flag once, falling back to the default if the request fails.
+function useRuntimeAiEnabled() {
+  const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getRuntimeSettings()
+      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
+      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
+      .finally(() => { if (active) setSettingsLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  return { aiEnabled, settingsLoading };
+}
+
+function WorkFields({ entry, index, onChange }: {
+  entry: WorkEntry;
+  index: number;
+  onChange: (patch: Partial<WorkEntry>) => void;
+}) {
+  return (
+    <>
+      <div className="field-grid">
+        <FormField label="Title" htmlFor={`work-title-${index}`}>
+          <TextInput id={`work-title-${index}`} value={entry.title ?? ''} onChange={e => onChange({ title: e.target.value })} placeholder="Software Engineer" />
+        </FormField>
+        <FormField label="Employer" htmlFor={`work-employer-${index}`}>
+          <TextInput id={`work-employer-${index}`} value={entry.employer ?? ''} onChange={e => onChange({ employer: e.target.value })} placeholder="Acme Inc." />
+        </FormField>
+        <FormField label="Start date" htmlFor={`work-start-${index}`}>
+          <TextInput id={`work-start-${index}`} value={entry.startDate ?? ''} onChange={e => onChange({ startDate: e.target.value })} placeholder="Jan 2022" />
+        </FormField>
+        <FormField label="End date" htmlFor={`work-end-${index}`}>
+          <TextInput id={`work-end-${index}`} value={entry.endDate ?? ''} onChange={e => onChange({ endDate: e.target.value })} placeholder="Present" />
+        </FormField>
+      </div>
+      <label className="form-field" htmlFor={`work-desc-${index}`}>
+        <span>Description</span>
+        <textarea
+          id={`work-desc-${index}`}
+          className="text-input"
+          rows={2}
+          value={entry.description ?? ''}
+          onChange={e => onChange({ description: e.target.value })}
+          placeholder="Built and maintained customer-facing web applications."
+        />
+      </label>
+    </>
+  );
+}
+
+function EducationFields({ entry, index, onChange }: {
+  entry: EducationEntry;
+  index: number;
+  onChange: (patch: Partial<EducationEntry>) => void;
+}) {
+  return (
+    <>
+      <div className="full">
+        <FormField label="Institution" htmlFor={`edu-inst-${index}`}>
+          <TextInput id={`edu-inst-${index}`} value={entry.institution ?? ''} onChange={e => onChange({ institution: e.target.value })} placeholder="University of Example" />
+        </FormField>
+      </div>
+      <div className="field-grid">
+        <FormField label="Degree" htmlFor={`edu-degree-${index}`}>
+          <TextInput id={`edu-degree-${index}`} value={entry.degree ?? ''} onChange={e => onChange({ degree: e.target.value })} placeholder="Bachelor of Science" />
+        </FormField>
+        <FormField label="Field" htmlFor={`edu-field-${index}`}>
+          <TextInput id={`edu-field-${index}`} value={entry.field ?? ''} onChange={e => onChange({ field: e.target.value })} placeholder="Computer Science" />
+        </FormField>
+        <FormField label="Start year" htmlFor={`edu-start-${index}`}>
+          <TextInput id={`edu-start-${index}`} value={entry.startYear ?? ''} onChange={e => onChange({ startYear: Number(e.target.value) || undefined })} placeholder="2020" />
+        </FormField>
+        <FormField label="End year" htmlFor={`edu-end-${index}`}>
+          <TextInput id={`edu-end-${index}`} value={entry.endYear ?? ''} onChange={e => onChange({ endYear: Number(e.target.value) || undefined })} placeholder="2024" />
+        </FormField>
+      </div>
+    </>
+  );
+}
+
+function SkillFields({ entry, index, onChange }: {
+  entry: SkillEntry;
+  index: number;
+  onChange: (patch: Partial<SkillEntry>) => void;
+}) {
+  return (
+    <div className="field-grid">
+      <FormField label="Skill" htmlFor={`skill-name-${index}`}>
+        <TextInput id={`skill-name-${index}`} value={entry.name ?? ''} onChange={e => onChange({ name: e.target.value })} placeholder="JavaScript" />
+      </FormField>
+      <FormField label="Level" htmlFor={`skill-level-${index}`}>
+        <TextInput id={`skill-level-${index}`} value={entry.level ?? ''} onChange={e => onChange({ level: e.target.value })} placeholder="Advanced" />
+      </FormField>
+    </div>
+  );
+}
+
+function LanguageFields({ entry, index, onChange }: {
+  entry: LanguageEntry;
+  index: number;
+  onChange: (patch: Partial<LanguageEntry>) => void;
+}) {
+  return (
+    <div className="field-grid">
+      <FormField label="Language" htmlFor={`lang-name-${index}`}>
+        <TextInput id={`lang-name-${index}`} value={entry.name ?? ''} onChange={e => onChange({ name: e.target.value })} placeholder="English" />
+      </FormField>
+      <FormField label="Proficiency" htmlFor={`lang-prof-${index}`}>
+        <TextInput id={`lang-prof-${index}`} value={entry.proficiency ?? ''} onChange={e => onChange({ proficiency: e.target.value })} placeholder="Fluent" />
+      </FormField>
+    </div>
+  );
+}
+
+function LinkFields({ entry, index, onChange }: {
+  entry: LinkEntry;
+  index: number;
+  onChange: (patch: Partial<LinkEntry>) => void;
+}) {
+  return (
+    <div className="field-grid">
+      <FormField label="Label" htmlFor={`link-label-${index}`}>
+        <TextInput id={`link-label-${index}`} value={entry.label ?? ''} onChange={e => onChange({ label: e.target.value })} placeholder="LinkedIn" />
+      </FormField>
+      <FormField label="URL" htmlFor={`link-url-${index}`}>
+        <TextInput id={`link-url-${index}`} value={entry.url ?? ''} onChange={e => onChange({ url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
+      </FormField>
+    </div>
+  );
+}
+
+// Renders whichever AI review modal matches the open section: the summary before/after modal,
+// or the structured-entry preview modal for work/education/skills.
+function SectionImproveModals({
+  section,
+  suggestions,
+  summaryOriginal,
+  currentEntries,
+  applyingId,
+  onAccept,
+  onClose
+}: {
+  section: EditableSection | '';
+  suggestions: Partial<Record<EditableSection, AiSuggestion>>;
+  summaryOriginal: string;
+  currentEntries: (section: EditableSection) => Record<string, unknown>[];
+  applyingId: number | null;
+  onAccept: (section: EditableSection, suggestion: AiSuggestion) => void;
+  onClose: () => void;
+}) {
+  if (section === 'summary' && suggestions.summary) {
+    const suggestion = suggestions.summary;
+    const parsed = parseSummarySuggestion(suggestion.suggestedText);
+    return (
+      <SummaryImproveModal
+        original={summaryOriginal}
+        improved={parsed?.summary ?? suggestion.suggestedText}
+        rationale={parsed?.rationale ?? []}
+        applying={applyingId === suggestion.id}
+        onAccept={() => onAccept('summary', suggestion)}
+        onClose={onClose}
+      />
+    );
+  }
+
+  if (section && section !== 'summary' && suggestions[section] && sectionFieldDefs[section]) {
+    const suggestion = suggestions[section] as AiSuggestion;
+    return (
+      <SectionImproveModal
+        sectionLabel={sectionLabels[section]}
+        fields={sectionFieldDefs[section] as FieldDef[]}
+        before={currentEntries(section)}
+        after={parseSectionEntries(suggestion.suggestedText) ?? []}
+        applying={applyingId === suggestion.id}
+        onAccept={() => onAccept(section, suggestion)}
+        onClose={onClose}
+      />
+    );
+  }
+
+  return null;
 }

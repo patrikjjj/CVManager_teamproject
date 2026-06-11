@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using CvManager.Ai.Dto;
 using CvManager.Ai.Model;
 using CvManager.Admin.Service;
@@ -139,28 +140,36 @@ public class AiApplicationService
         {
             case AiActionType.IMPROVE_SUMMARY:
                 _cvService.UpdateSummarySection(
-                    suggestion.CvId, new SummarySectionRequest(text), requesterUserId, requesterIsAdmin);
+                    suggestion.CvId, new SummarySectionRequest(ParseSummary(text)), requesterUserId, requesterIsAdmin);
                 break;
             case AiActionType.IMPROVE_EDUCATION:
-                // The section is a structured list; the AI returns prose, so we replace the section
-                // with a single entry carrying the suggested text (renders as prose, not entries).
+                // The AI returns a JSON object of structured entries; map each one to the real fields.
+                var education = ParseEntries<EduDto>(text)
+                    .Select(e => new EducationEntry(e.Institution, e.Degree, e.Field, e.StartYear, e.EndYear))
+                    .ToList();
                 _cvService.UpdateEducationSection(
                     suggestion.CvId,
-                    new EducationSectionRequest(new List<EducationEntry> { new(null, text, null, null, null) }),
+                    new EducationSectionRequest(education),
                     requesterUserId,
                     requesterIsAdmin);
                 break;
             case AiActionType.IMPROVE_WORK_EXPERIENCE:
+                var work = ParseEntries<WorkDto>(text)
+                    .Select(e => new WorkEntry(e.Employer, e.Title, e.StartDate, e.EndDate, e.Description))
+                    .ToList();
                 _cvService.UpdateWorkExperienceSection(
                     suggestion.CvId,
-                    new WorkExperienceSectionRequest(new List<WorkEntry> { new(null, null, null, null, text) }),
+                    new WorkExperienceSectionRequest(work),
                     requesterUserId,
                     requesterIsAdmin);
                 break;
             case AiActionType.IMPROVE_SKILLS:
+                var skills = ParseEntries<SkillDto>(text)
+                    .Select(e => new SkillEntry(e.Name, e.Level))
+                    .ToList();
                 _cvService.UpdateSkillsSection(
                     suggestion.CvId,
-                    new SkillsSectionRequest(new List<SkillEntry> { new(text, null) }),
+                    new SkillsSectionRequest(skills),
                     requesterUserId,
                     requesterIsAdmin);
                 break;
@@ -170,6 +179,53 @@ public class AiApplicationService
                 break;
         }
     }
+
+    // Extracts the improved summary from the { "summary": ..., "rationale": [...] } payload.
+    // Falls back to the raw text so an older free-text suggestion still applies.
+    private static string ParseSummary(string text)
+    {
+        try
+        {
+            var payload = JsonSerializer.Deserialize<SummaryDto>(text, EntryJsonOptions);
+            return string.IsNullOrWhiteSpace(payload?.Summary) ? text : payload.Summary.Trim();
+        }
+        catch (JsonException)
+        {
+            return text;
+        }
+    }
+
+    // Deserializes the { "entries": [ ... ] } payload the structured section prompts ask for.
+    private static List<T> ParseEntries<T>(string text)
+    {
+        try
+        {
+            var payload = JsonSerializer.Deserialize<EntriesPayload<T>>(text, EntryJsonOptions);
+            return payload?.Entries ?? new List<T>();
+        }
+        catch (JsonException)
+        {
+            throw new BadRequestException(
+                "The AI suggestion could not be applied", "AI_SUGGESTION_UNREADABLE");
+        }
+    }
+
+    private static readonly JsonSerializerOptions EntryJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private sealed record SummaryDto(string? Summary);
+
+    private sealed record EntriesPayload<T>(List<T>? Entries);
+
+    private sealed record EduDto(
+        string? Institution, string? Degree, string? Field, int? StartYear, int? EndYear);
+
+    private sealed record WorkDto(
+        string? Title, string? Employer, string? StartDate, string? EndDate, string? Description);
+
+    private sealed record SkillDto(string? Name, string? Level);
 
     public List<AiSuggestionResponse> ListSuggestions(long cvId, long requesterUserId, bool requesterIsAdmin)
     {

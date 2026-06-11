@@ -42,10 +42,17 @@ export function RegisterPage() {
               id="displayName"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="John Smith"
             />
           </FormField>
           <FormField label="Email" htmlFor="email">
-            <TextInput id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            <TextInput
+              id="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@example.com"
+            />
           </FormField>
           <FormField label="Password" htmlFor="password">
             <TextInput
@@ -53,6 +60,7 @@ export function RegisterPage() {
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              placeholder="Create a password"
             />
           </FormField>
           {error ? <ErrorMessage message={error} /> : null}

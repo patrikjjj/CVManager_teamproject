@@ -132,36 +132,46 @@ public class AppSettingsService
     {
         var value = rawValue?.Trim() ?? string.Empty;
 
-        if (definition.ValueType == BooleanType)
+        return definition.ValueType switch
         {
-            if (bool.TryParse(value, out var booleanValue))
-            {
-                return booleanValue ? "true" : "false";
-            }
+            BooleanType => NormalizeBoolean(definition, value),
+            IntegerType => NormalizeInteger(definition, value),
+            _ => NormalizeText(definition, value),
+        };
+    }
 
+    private static string NormalizeBoolean(AppSettingDefinition definition, string value)
+    {
+        if (bool.TryParse(value, out var booleanValue))
+        {
+            return booleanValue ? "true" : "false";
+        }
+
+        throw InvalidSettingValue(definition);
+    }
+
+    private static string NormalizeInteger(AppSettingDefinition definition, string value)
+    {
+        if (!int.TryParse(value, out var integerValue))
+        {
             throw InvalidSettingValue(definition);
         }
 
-        if (definition.ValueType == IntegerType)
+        if (definition.MinValue.HasValue && integerValue < definition.MinValue.Value)
         {
-            if (!int.TryParse(value, out var integerValue))
-            {
-                throw InvalidSettingValue(definition);
-            }
-
-            if (definition.MinValue.HasValue && integerValue < definition.MinValue.Value)
-            {
-                throw InvalidSettingValue(definition);
-            }
-
-            if (definition.MaxValue.HasValue && integerValue > definition.MaxValue.Value)
-            {
-                throw InvalidSettingValue(definition);
-            }
-
-            return integerValue.ToString();
+            throw InvalidSettingValue(definition);
         }
 
+        if (definition.MaxValue.HasValue && integerValue > definition.MaxValue.Value)
+        {
+            throw InvalidSettingValue(definition);
+        }
+
+        return integerValue.ToString();
+    }
+
+    private static string NormalizeText(AppSettingDefinition definition, string value)
+    {
         if (string.IsNullOrWhiteSpace(value))
         {
             throw InvalidSettingValue(definition);

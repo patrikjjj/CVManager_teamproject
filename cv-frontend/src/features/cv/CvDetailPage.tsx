@@ -4,7 +4,10 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { Icon } from '../../components/Icon';
-import { Cv, CvContent, archiveCv, deleteCv, getCv, restoreCv } from './cvApi';
+import {
+  Cv, CvContent, EducationEntry, LanguageEntry, LinkEntry, PersonalDetails, SkillEntry, WorkEntry,
+  archiveCv, deleteCv, getCv, restoreCv
+} from './cvApi';
 
 export function CvDetailPage() {
   const { id } = useParams();
@@ -126,17 +129,7 @@ function CvDocument({ title, content }: { title: string; content?: CvContent }) 
 
   return (
     <article className="doc">
-      <header className="doc-head">
-        <div>
-          <h1 className="doc-name">{pd.fullName || title}</h1>
-          {pd.fullName ? <span className="doc-role">{title}</span> : null}
-        </div>
-        <div className="doc-contact">
-          {pd.email ? <span>{pd.email}</span> : null}
-          {pd.phone ? <span>{pd.phone}</span> : null}
-          {pd.location ? <span>{pd.location}</span> : null}
-        </div>
-      </header>
+      <DocHeader title={title} personalDetails={pd} />
 
       <div className={hasSide ? 'doc-cols' : 'doc-cols single'}>
         <div className="doc-main">
@@ -145,78 +138,110 @@ function CvDocument({ title, content }: { title: string; content?: CvContent }) 
               <p className="doc-p">{summary}</p>
             </DocSection>
           ) : null}
-
-          {work.length > 0 ? (
-            <DocSection title="Work experience">
-              {work.map((w, i) => (
-                <div className="doc-exp" key={i}>
-                  <div className="doc-exp-head">
-                    <strong>{w.title || 'Role'}</strong>
-                    <span className="doc-dates">{joinParts([w.startDate, w.endDate])}</span>
-                  </div>
-                  {w.employer ? <span className="doc-co">{w.employer}</span> : null}
-                  {w.description ? <p className="doc-p doc-exp-text">{w.description}</p> : null}
-                </div>
-              ))}
-            </DocSection>
-          ) : null}
-
-          {education.length > 0 ? (
-            <DocSection title="Education">
-              {education.map((e, i) => (
-                <div className="doc-exp" key={i}>
-                  <div className="doc-exp-head">
-                    <strong>{joinParts([e.degree, e.field]) || 'Studies'}</strong>
-                    <span className="doc-dates">{joinParts([e.startYear, e.endYear], '–')}</span>
-                  </div>
-                  {e.institution ? <span className="doc-co">{e.institution}</span> : null}
-                </div>
-              ))}
-            </DocSection>
-          ) : null}
+          {work.length > 0 ? <WorkExperienceSection entries={work} /> : null}
+          {education.length > 0 ? <EducationSection entries={education} /> : null}
         </div>
 
         {hasSide ? (
           <aside className="doc-side">
-            {skills.length > 0 ? (
-              <DocSection title="Skills">
-                <ul className="doc-list">
-                  {skills.map((s, i) => (
-                    <li key={i}>{s.name}{s.level ? ` — ${s.level}` : ''}</li>
-                  ))}
-                </ul>
-              </DocSection>
-            ) : null}
-
-            {languages.length > 0 ? (
-              <DocSection title="Languages">
-                <ul className="doc-list">
-                  {languages.map((l, i) => (
-                    <li key={i}>{l.name}{l.proficiency ? ` — ${l.proficiency}` : ''}</li>
-                  ))}
-                </ul>
-              </DocSection>
-            ) : null}
-
-            {links.length > 0 ? (
-              <DocSection title="Links">
-                <ul className="doc-list">
-                  {links.map((l, i) => (
-                    <li key={i}>
-                      {l.url ? (
-                        <a href={l.url} target="_blank" rel="noopener noreferrer">{l.label || l.url}</a>
-                      ) : (
-                        l.label
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </DocSection>
-            ) : null}
+            {skills.length > 0 ? <SkillsSection skills={skills} /> : null}
+            {languages.length > 0 ? <LanguagesSection languages={languages} /> : null}
+            {links.length > 0 ? <LinksSection links={links} /> : null}
           </aside>
         ) : null}
       </div>
     </article>
+  );
+}
+
+function DocHeader({ title, personalDetails }: { title: string; personalDetails: PersonalDetails }) {
+  return (
+    <header className="doc-head">
+      <div>
+        <h1 className="doc-name">{personalDetails.fullName || title}</h1>
+        {personalDetails.fullName ? <span className="doc-role">{title}</span> : null}
+      </div>
+      <div className="doc-contact">
+        {personalDetails.email ? <span>{personalDetails.email}</span> : null}
+        {personalDetails.phone ? <span>{personalDetails.phone}</span> : null}
+        {personalDetails.location ? <span>{personalDetails.location}</span> : null}
+      </div>
+    </header>
+  );
+}
+
+function WorkExperienceSection({ entries }: { entries: WorkEntry[] }) {
+  return (
+    <DocSection title="Work experience">
+      {entries.map((w, i) => (
+        <div className="doc-exp" key={i}>
+          <div className="doc-exp-head">
+            <strong>{w.title || 'Role'}</strong>
+            <span className="doc-dates">{joinParts([w.startDate, w.endDate])}</span>
+          </div>
+          {w.employer ? <span className="doc-co">{w.employer}</span> : null}
+          {w.description ? <p className="doc-p doc-exp-text">{w.description}</p> : null}
+        </div>
+      ))}
+    </DocSection>
+  );
+}
+
+function EducationSection({ entries }: { entries: EducationEntry[] }) {
+  return (
+    <DocSection title="Education">
+      {entries.map((e, i) => (
+        <div className="doc-exp" key={i}>
+          <div className="doc-exp-head">
+            <strong>{joinParts([e.degree, e.field]) || 'Studies'}</strong>
+            <span className="doc-dates">{joinParts([e.startYear, e.endYear], '–')}</span>
+          </div>
+          {e.institution ? <span className="doc-co">{e.institution}</span> : null}
+        </div>
+      ))}
+    </DocSection>
+  );
+}
+
+function SkillsSection({ skills }: { skills: SkillEntry[] }) {
+  return (
+    <DocSection title="Skills">
+      <ul className="doc-list">
+        {skills.map((s, i) => (
+          <li key={i}>{s.name}{s.level ? ` — ${s.level}` : ''}</li>
+        ))}
+      </ul>
+    </DocSection>
+  );
+}
+
+function LanguagesSection({ languages }: { languages: LanguageEntry[] }) {
+  return (
+    <DocSection title="Languages">
+      <ul className="doc-list">
+        {languages.map((l, i) => (
+          <li key={i}>{l.name}{l.proficiency ? ` — ${l.proficiency}` : ''}</li>
+        ))}
+      </ul>
+    </DocSection>
+  );
+}
+
+function LinksSection({ links }: { links: LinkEntry[] }) {
+  return (
+    <DocSection title="Links">
+      <ul className="doc-list">
+        {links.map((l, i) => (
+          <li key={i}>
+            {l.url ? (
+              <a href={l.url} target="_blank" rel="noopener noreferrer">{l.label || l.url}</a>
+            ) : (
+              l.label
+            )}
+          </li>
+        ))}
+      </ul>
+    </DocSection>
   );
 }
 

@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -12,7 +12,7 @@ import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
 import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
+  createCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
   updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 
@@ -75,6 +75,122 @@ const sectionFieldDefs: Partial<Record<EditableSection, FieldDef[]>> = {
   ]
 };
 
+const AUTOSAVE_DELAY_MS = 1000;
+const DRAFT_TITLE = 'Untitled CV';
+
+type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'paused' | 'error';
+
+function text(value?: string) {
+  return value?.trim() ?? '';
+}
+
+function hasValue(value: unknown) {
+  if (typeof value === 'string') return text(value).length > 0;
+  if (typeof value === 'number') return Number.isFinite(value);
+  return value !== null && value !== undefined;
+}
+
+function hasEntryValue(entry: object) {
+  return Object.values(entry as Record<string, unknown>).some(hasValue);
+}
+
+function compactEntries<T extends object>(entries?: T[]) {
+  return (entries ?? []).filter(hasEntryValue);
+}
+
+function normalizeAutosaveContent(content: CvContent): CvContent {
+  const personalDetails = content.personalDetails;
+  const hasPersonalDetails = Boolean(personalDetails && (
+    text(personalDetails.fullName) ||
+    text(personalDetails.email) ||
+    text(personalDetails.phone) ||
+    text(personalDetails.location)
+  ));
+
+  return {
+    personalDetails: hasPersonalDetails ? personalDetails : undefined,
+    summary: content.summary ?? '',
+    education: compactEntries(content.education),
+    workExperience: compactEntries(content.workExperience),
+    skills: compactEntries(content.skills),
+    languages: compactEntries(content.languages),
+    links: compactEntries(content.links)
+  };
+}
+
+function autosaveContentSnapshot(content: CvContent) {
+  return JSON.stringify(normalizeAutosaveContent(content));
+}
+
+function autosaveTitle(title: string) {
+  return text(title) || DRAFT_TITLE;
+}
+
+function hasDraftInput(title: string, content: CvContent) {
+  const normalized = normalizeAutosaveContent(content);
+  return Boolean(
+    text(title) ||
+    normalized.personalDetails ||
+    text(normalized.summary) ||
+    (normalized.education?.length ?? 0) > 0 ||
+    (normalized.workExperience?.length ?? 0) > 0 ||
+    (normalized.skills?.length ?? 0) > 0 ||
+    (normalized.languages?.length ?? 0) > 0 ||
+    (normalized.links?.length ?? 0) > 0
+  );
+}
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function autosaveValidationMessage(content: CvContent) {
+  const personalDetails = content.personalDetails;
+  if (personalDetails) {
+    if (!text(personalDetails.fullName) || !text(personalDetails.email)) {
+      return 'Full name and email are required before autosave can update basics.';
+    }
+    if (!isValidEmail(text(personalDetails.email))) {
+      return 'Use a valid email address before autosave can update basics.';
+    }
+  }
+
+  if ((content.summary ?? '').length > 5000) {
+    return 'Summary must be 5000 characters or fewer before autosave can run.';
+  }
+
+  if (content.education?.some(entry => !text(entry.institution) || !text(entry.degree) || !text(entry.field))) {
+    return 'Complete institution, degree, and field before autosave can update education.';
+  }
+
+  if (content.workExperience?.some(entry => !text(entry.employer) || !text(entry.title))) {
+    return 'Complete employer and title before autosave can update work experience.';
+  }
+
+  if (content.skills?.some(entry => !text(entry.name))) {
+    return 'Complete each skill name before autosave can update skills.';
+  }
+
+  if (content.languages?.some(entry => !text(entry.name))) {
+    return 'Complete each language name before autosave can update languages.';
+  }
+
+  if (content.links?.some(entry => !text(entry.label) || !text(entry.url) || !isHttpUrl(text(entry.url)))) {
+    return 'Complete each link with a label and http or https URL before autosave can update links.';
+  }
+
+  return '';
+}
+
 export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -85,6 +201,9 @@ export function CvEditPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
+  const [persistedCvId, setPersistedCvId] = useState<string | null>(id ?? null);
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
+  const [autosaveMessage, setAutosaveMessage] = useState('');
   const [sectionErrors, setSectionErrors] = useState<Partial<Record<EditableSection, string>>>({});
   const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
   const [error, setError] = useState('');
@@ -101,15 +220,46 @@ export function CvEditPage() {
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
 
+  const lastSavedTitleRef = useRef('');
+  const lastSavedContentRef = useRef(autosaveContentSnapshot(emptyContent()));
+  const autosaveInFlightRef = useRef(false);
+  const autosaveQueuedRef = useRef(false);
+  const latestDraftRef = useRef({
+    cvId: id ?? null,
+    title: '',
+    content: emptyContent()
+  });
+  const currentCvId = persistedCvId ?? id ?? '';
+
   useEffect(() => {
-    if (!isEdit) return;
+    if (!isEdit) {
+      setTitle('');
+      setContent(emptyContent());
+      setLoading(false);
+      setPersistedCvId(null);
+      lastSavedTitleRef.current = '';
+      lastSavedContentRef.current = autosaveContentSnapshot(emptyContent());
+      setAutosaveStatus('idle');
+      setAutosaveMessage('');
+      return;
+    }
+
     getCv(id!)
       .then(cv => {
+        const loadedContent = { ...emptyContent(), ...cv.content };
         setTitle(cv.title);
-        setContent({ ...emptyContent(), ...cv.content });
+        setContent(loadedContent);
+        setPersistedCvId(String(cv.id));
+        lastSavedTitleRef.current = cv.title;
+        lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
+        setAutosaveStatus('saved');
+        setAutosaveMessage('Saved');
         setLoading(false);
       })
-      .catch(() => setError('Could not load CV'));
+      .catch(() => {
+        setError('Could not load CV');
+        setLoading(false);
+      });
   }, [id]);
 
   useEffect(() => {
@@ -120,6 +270,105 @@ export function CvEditPage() {
       .finally(() => { if (active) setSettingsLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    latestDraftRef.current = { cvId: currentCvId || null, title, content };
+  }, [currentCvId, title, content]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!currentCvId && !hasDraftInput(title, content)) {
+      setAutosaveStatus('idle');
+      setAutosaveMessage('');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void runAutosave();
+    }, AUTOSAVE_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [currentCvId, title, content, loading]);
+
+  async function runAutosave() {
+    if (autosaveInFlightRef.current) {
+      autosaveQueuedRef.current = true;
+      return;
+    }
+
+    autosaveInFlightRef.current = true;
+
+    try {
+      const draft = latestDraftRef.current;
+      if (!draft.cvId && !hasDraftInput(draft.title, draft.content)) {
+        setAutosaveStatus('idle');
+        setAutosaveMessage('');
+        return;
+      }
+
+      const titleToSave = autosaveTitle(draft.title);
+      if (titleToSave.length > 255) {
+        setAutosaveStatus('paused');
+        setAutosaveMessage('Title must be 255 characters or fewer before autosave can run.');
+        return;
+      }
+
+      let targetCvId = draft.cvId;
+      const normalizedContent = normalizeAutosaveContent(draft.content);
+      const contentSnapshot = JSON.stringify(normalizedContent);
+      const titleChanged = titleToSave !== lastSavedTitleRef.current;
+      const contentChanged = contentSnapshot !== lastSavedContentRef.current;
+
+      if (!targetCvId) {
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        const created = await createCv({ title: titleToSave });
+        targetCvId = String(created.id);
+        latestDraftRef.current.cvId = targetCvId;
+        setPersistedCvId(targetCvId);
+        lastSavedTitleRef.current = created.title;
+        if (!text(draft.title)) {
+          setTitle(created.title);
+        }
+      } else if (titleChanged) {
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        const updated = await updateCvTitle(targetCvId, titleToSave);
+        lastSavedTitleRef.current = updated.title;
+        if (!text(draft.title)) {
+          setTitle(updated.title);
+        }
+      }
+
+      if (contentChanged) {
+        const validationMessage = autosaveValidationMessage(normalizedContent);
+        if (validationMessage) {
+          setAutosaveStatus('paused');
+          setAutosaveMessage(validationMessage);
+          return;
+        }
+
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        await updateCvContent(targetCvId, normalizedContent);
+        lastSavedContentRef.current = contentSnapshot;
+      }
+
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Saved');
+    } catch (ex) {
+      setAutosaveStatus('error');
+      setAutosaveMessage(ex instanceof Error ? ex.message : 'Autosave failed');
+    } finally {
+      autosaveInFlightRef.current = false;
+      if (autosaveQueuedRef.current) {
+        autosaveQueuedRef.current = false;
+        window.setTimeout(() => {
+          void runAutosave();
+        }, AUTOSAVE_DELAY_MS);
+      }
+    }
+  }
 
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
@@ -146,11 +395,16 @@ export function CvEditPage() {
     setContent(c => ({ ...c, links: typeof fn === 'function' ? fn(c.links ?? []) : fn }));
 
   function updateContentFromResponse(cv: Cv) {
-    setContent({ ...emptyContent(), ...cv.content });
+    const updatedContent = { ...emptyContent(), ...cv.content };
+    setContent(updatedContent);
+    lastSavedTitleRef.current = cv.title;
+    lastSavedContentRef.current = autosaveContentSnapshot(updatedContent);
+    setAutosaveStatus('saved');
+    setAutosaveMessage('Saved');
   }
 
   async function handleSaveSection(section: EditableSection) {
-    if (!isEdit || !id) return;
+    if (!currentCvId) return;
 
     setSavingSection(section);
     setSectionErrors(current => ({ ...current, [section]: '' }));
@@ -158,17 +412,17 @@ export function CvEditPage() {
     try {
       let updated: Cv;
       if (section === 'summary') {
-        updated = await updateSummarySection(id, content.summary ?? '');
+        updated = await updateSummarySection(currentCvId, content.summary ?? '');
       } else if (section === 'education') {
-        updated = await updateEducationSection(id, edu);
+        updated = await updateEducationSection(currentCvId, edu);
       } else if (section === 'workExperience') {
-        updated = await updateWorkExperienceSection(id, work);
+        updated = await updateWorkExperienceSection(currentCvId, work);
       } else if (section === 'skills') {
-        updated = await updateSkillsSection(id, skills);
+        updated = await updateSkillsSection(currentCvId, skills);
       } else if (section === 'languages') {
-        updated = await updateLanguagesSection(id, langs);
+        updated = await updateLanguagesSection(currentCvId, langs);
       } else {
-        updated = await updateLinksSection(id, links);
+        updated = await updateLinksSection(currentCvId, links);
       }
 
       updateContentFromResponse(updated);
@@ -193,7 +447,7 @@ export function CvEditPage() {
       setSectionNotices(current => ({ ...current, [section]: 'AI actions are disabled by the administrator.' }));
       return;
     }
-    if (!isEdit || !id) {
+    if (!currentCvId) {
       setSectionNotices(current => ({ ...current, [section]: 'Save the CV first to use AI on this section.' }));
       return;
     }
@@ -208,7 +462,7 @@ export function CvEditPage() {
 
     setAiBusySection(section);
     try {
-      const suggestion = await improveSection(Number(id), backendSection);
+      const suggestion = await improveSection(Number(currentCvId), backendSection);
       setSuggestions(current => ({ ...current, [section]: suggestion }));
       // Every AI improvement is reviewed in a preview modal before it touches the form.
       setImproveModalSection(section);
@@ -223,13 +477,13 @@ export function CvEditPage() {
   }
 
   async function acceptSuggestion(section: EditableSection, suggestion: AiSuggestion) {
-    if (!id) return;
+    if (!currentCvId) return;
     setApplyingId(suggestion.id);
     setSectionErrors(current => ({ ...current, [section]: '' }));
     try {
-      await updateSuggestionStatus(Number(id), suggestion.id, 'ACCEPTED');
+      await updateSuggestionStatus(Number(currentCvId), suggestion.id, 'ACCEPTED');
       // The backend overwrote the section; reload the CV so the form reflects it.
-      const cv = await getCv(id);
+      const cv = await getCv(currentCvId);
       updateContentFromResponse(cv);
       setSuggestions(current => ({ ...current, [section]: undefined }));
       setImproveModalSection(current => (current === section ? '' : current));
@@ -245,9 +499,9 @@ export function CvEditPage() {
   }
 
   async function dismissSuggestion(section: EditableSection, suggestion: AiSuggestion) {
-    if (!id) return;
+    if (!currentCvId) return;
     try {
-      await updateSuggestionStatus(Number(id), suggestion.id, 'DISMISSED');
+      await updateSuggestionStatus(Number(currentCvId), suggestion.id, 'DISMISSED');
     } catch {
       // Dismiss is best-effort; drop it from the UI regardless.
     }
@@ -262,14 +516,14 @@ export function CvEditPage() {
       setRailNotice('AI actions are disabled by the administrator.');
       return;
     }
-    if (!isEdit || !id) {
+    if (!currentCvId) {
       setRailNotice('Save the CV first to use AI on it.');
       return;
     }
     setEvalRunning(true);
     setEvaluation(null);
     try {
-      const suggestion = await evaluateFit(Number(id), role);
+      const suggestion = await evaluateFit(Number(currentCvId), role);
       setEvaluation(suggestion);
       setEvalRole(role);
     } catch (ex) {
@@ -284,13 +538,43 @@ export function CvEditPage() {
     setSaving(true);
     setError('');
     try {
-      if (isEdit) {
-        await updateCvContent(id!, content);
-        navigate(`/cvs/${id}`);
-      } else {
-        const cv = await createCv({ title, content });
-        navigate(`/cvs/${cv.id}`);
+      const titleToSave = autosaveTitle(title);
+      if (titleToSave.length > 255) {
+        throw new Error('Title must be 255 characters or fewer.');
       }
+
+      const normalizedContent = normalizeAutosaveContent(content);
+      const validationMessage = autosaveValidationMessage(normalizedContent);
+      if (validationMessage) {
+        throw new Error(validationMessage);
+      }
+
+      let targetCvId = currentCvId;
+      if (!targetCvId) {
+        const cv = await createCv({ title: titleToSave });
+        targetCvId = String(cv.id);
+        setPersistedCvId(targetCvId);
+        lastSavedTitleRef.current = cv.title;
+        if (!text(title)) {
+          setTitle(cv.title);
+        }
+      } else if (titleToSave !== lastSavedTitleRef.current) {
+        const updated = await updateCvTitle(targetCvId, titleToSave);
+        lastSavedTitleRef.current = updated.title;
+        if (!text(title)) {
+          setTitle(updated.title);
+        }
+      }
+
+      const contentSnapshot = JSON.stringify(normalizedContent);
+      if (contentSnapshot !== lastSavedContentRef.current) {
+        await updateCvContent(targetCvId, normalizedContent);
+        lastSavedContentRef.current = contentSnapshot;
+      }
+
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Saved');
+      navigate(`/cvs/${targetCvId}`);
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : 'Save failed');
       setSaving(false);
@@ -311,7 +595,7 @@ export function CvEditPage() {
   ];
 
   function saveButton(section: EditableSection) {
-    if (!isEdit) return null;
+    if (!currentCvId) return null;
     return (
       <Button
         type="button"
@@ -319,8 +603,20 @@ export function CvEditPage() {
         onClick={() => handleSaveSection(section)}
         disabled={savingSection === section}
       >
-        {savingSection === section ? 'Saving…' : 'Save'}
+        {savingSection === section ? 'Saving...' : 'Save'}
       </Button>
+    );
+  }
+
+  function autosaveIndicator() {
+    if (autosaveStatus === 'idle') return null;
+    const icon = autosaveStatus === 'saved' ? 'check' : 'clock';
+
+    return (
+      <span className={`autosave-status ${autosaveStatus}`} title={autosaveMessage}>
+        <Icon name={icon} size={14} strokeWidth={2.2} />
+        {autosaveMessage}
+      </span>
     );
   }
 
@@ -335,7 +631,7 @@ export function CvEditPage() {
         disabled={settingsLoading || !aiEnabled || busy}
         title={!aiEnabled && !settingsLoading ? 'AI actions are disabled by the administrator' : undefined}
       >
-        <Icon name="spark" size={14} /> {busy ? 'Improving…' : 'Improve with AI'}
+        <Icon name="spark" size={14} /> {busy ? 'Improving...' : 'Improve with AI'}
       </Button>
     );
   }
@@ -402,16 +698,17 @@ export function CvEditPage() {
           <div className="crumbs">
             <Link to="/">CVs</Link>
             <Icon name="chevR" size={11} strokeWidth={2.2} />
-            <span>{isEdit ? title || 'CV' : 'New CV'}</span>
+            <span>{currentCvId ? title || 'CV' : 'New CV'}</span>
           </div>
-          <h2>{isEdit ? 'Edit CV' : 'Create a new CV'}</h2>
+          <h2>{currentCvId ? 'Edit CV' : 'Create a new CV'}</h2>
         </div>
         <div className="page-actions">
-          <Link className="button secondary" to={isEdit ? `/cvs/${id}` : '/'}>
+          {autosaveIndicator()}
+          <Link className="button secondary" to={currentCvId ? `/cvs/${currentCvId}` : '/'}>
             Cancel
           </Link>
           <Button type="submit" disabled={saving}>
-            {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
+            {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
           </Button>
         </div>
       </header>
@@ -434,17 +731,15 @@ export function CvEditPage() {
             <div className="form-card-head">
               <h3>Basics</h3>
             </div>
-            {!isEdit && (
-              <FormField label="CV title" htmlFor="cv-title">
-                <TextInput
-                  id="cv-title"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="e.g. Frontend Developer CV"
-                />
-              </FormField>
-            )}
-            <div className="field-grid" style={{ marginTop: isEdit ? 0 : 14 }}>
+            <FormField label="CV title" htmlFor="cv-title">
+              <TextInput
+                id="cv-title"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="e.g. Frontend Developer CV"
+              />
+            </FormField>
+            <div className="field-grid" style={{ marginTop: 14 }}>
               <div className="full">
                 <FormField label="Full name" htmlFor="pd-name">
                   <TextInput
@@ -642,7 +937,7 @@ export function CvEditPage() {
           {error ? <ErrorMessage message={error} /> : null}
           <div className="page-actions">
             <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
+              {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
             </Button>
           </div>
         </div>
@@ -650,7 +945,7 @@ export function CvEditPage() {
         <AiAssistantRail
           aiEnabled={aiEnabled}
           settingsLoading={settingsLoading}
-          canRun={isEdit}
+          canRun={Boolean(currentCvId)}
           summaryRunning={aiBusySection === 'summary'}
           evalRunning={evalRunning}
           evaluation={evaluation?.suggestedText ?? ''}

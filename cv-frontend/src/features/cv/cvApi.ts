@@ -113,6 +113,13 @@ export function createCv(data: { title: string; content?: CvContent }) {
   });
 }
 
+export function updateCvTitle(id: number | string, title: string) {
+  return apiRequest<Cv>(`/api/cvs/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ title })
+  });
+}
+
 export function updateCvContent(id: number | string, content: CvContent) {
   return apiRequest<Cv>(`/api/cvs/${id}/content`, {
     method: 'PUT',

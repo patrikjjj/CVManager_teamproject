@@ -1,0 +1,285 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CvEditPage } from './CvEditPage';
+import type { Cv } from './cvApi';
+
+const cvApiMocks = vi.hoisted(() => ({
+  createCv: vi.fn(),
+  getCv: vi.fn(),
+  updateCvContent: vi.fn(),
+  updateCvTitle: vi.fn(),
+  updateSummarySection: vi.fn(),
+  updateEducationSection: vi.fn(),
+  updateWorkExperienceSection: vi.fn(),
+  updateSkillsSection: vi.fn(),
+  updateLanguagesSection: vi.fn(),
+  updateLinksSection: vi.fn()
+}));
+
+vi.mock('./cvApi', () => ({
+  createCv: cvApiMocks.createCv,
+  getCv: cvApiMocks.getCv,
+  updateCvContent: cvApiMocks.updateCvContent,
+  updateCvTitle: cvApiMocks.updateCvTitle,
+  updateSummarySection: cvApiMocks.updateSummarySection,
+  updateEducationSection: cvApiMocks.updateEducationSection,
+  updateWorkExperienceSection: cvApiMocks.updateWorkExperienceSection,
+  updateSkillsSection: cvApiMocks.updateSkillsSection,
+  updateLanguagesSection: cvApiMocks.updateLanguagesSection,
+  updateLinksSection: cvApiMocks.updateLinksSection
+}));
+
+vi.mock('../../app/settingsApi', () => ({
+  DEFAULT_RUNTIME_SETTINGS: {
+    applicationDisplayName: 'CV Manager',
+    aiEnabled: true
+  },
+  getRuntimeSettings: vi.fn().mockResolvedValue({
+    applicationDisplayName: 'CV Manager',
+    aiEnabled: true
+  })
+}));
+
+vi.mock('../ai/aiApi', () => ({
+  improveSection: vi.fn(),
+  evaluateFit: vi.fn(),
+  updateSuggestionStatus: vi.fn()
+}));
+
+function buildCv(overrides: Partial<Cv> = {}): Cv {
+  return {
+    id: 42,
+    ownerUserId: 1,
+    ownerEmail: 'user@example.com',
+    title: 'Existing CV',
+    isArchived: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    content: {
+      personalDetails: {
+        fullName: 'Jane Doe',
+        email: 'jane@example.com'
+      },
+      summary: 'Initial summary',
+      education: [],
+      workExperience: [],
+      skills: [],
+      languages: [],
+      links: []
+    },
+    ...overrides
+  };
+}
+
+describe('CvEditPage autosave', () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it('autosaves a newly created CV draft after typing a title', async () => {
+    cvApiMocks.createCv.mockResolvedValue(buildCv({ id: 101, title: 'My Draft CV' }));
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const titleInput = screen.getByLabelText(/CV title/i);
+    fireEvent.change(titleInput, { target: { value: 'My Draft CV' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.createCv).toHaveBeenCalledWith({ title: 'My Draft CV' });
+    });
+    expect(cvApiMocks.updateCvContent).not.toHaveBeenCalled();
+    await screen.findByText('Saved');
+  });
+
+  it('autosaves content changes when editing an existing CV', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+    cvApiMocks.updateCvContent.mockResolvedValue(
+      buildCv({
+        content: {
+          personalDetails: {
+            fullName: 'Jane Doe',
+            email: 'jane@example.com'
+          },
+          summary: 'Updated summary from autosave',
+          education: [],
+          workExperience: [],
+          skills: [],
+          languages: [],
+          links: []
+        }
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
+    fireEvent.change(summaryInput, { target: { value: 'Updated summary from autosave' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Updated summary from autosave',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+    expect(cvApiMocks.createCv).not.toHaveBeenCalled();
+  });
+
+  it('autosaves create flow with default title and hides section Save buttons', async () => {
+    cvApiMocks.createCv.mockResolvedValue(buildCv({ id: 202, title: 'Untitled CV' }));
+    cvApiMocks.updateCvContent.mockResolvedValue(
+      buildCv({
+        id: 202,
+        title: 'Untitled CV',
+        content: {
+          personalDetails: undefined,
+          summary: 'Draft summary',
+          education: [],
+          workExperience: [],
+          skills: [],
+          languages: [],
+          links: []
+        }
+      })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
+
+    const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
+    fireEvent.change(summaryInput, { target: { value: 'Draft summary' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.createCv).toHaveBeenCalledWith({ title: 'Untitled CV' });
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('202', {
+        personalDetails: undefined,
+        summary: 'Draft summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+  });
+
+  it('shows section Save buttons in edit mode', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Edit CV');
+    expect(screen.getAllByRole('button', { name: /^Save$/i })).toHaveLength(6);
+  });
+
+  it('pauses autosave when content is invalid and does not update content', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add link/i }));
+    const urlInput = screen.getByPlaceholderText(/https:\/\/linkedin.com\/in\/johnsmith/i);
+    fireEvent.change(urlInput, { target: { value: 'notaurl' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    expect(cvApiMocks.updateCvContent).not.toHaveBeenCalled();
+    await screen.findByText(/Complete each link with a label and http or https URL before autosave can update links./i);
+  });
+
+  it('debounces autosave and only persists the latest edit payload', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+    cvApiMocks.updateCvContent.mockResolvedValue(buildCv({ content: { ...buildCv().content, summary: 'Second draft' } }));
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
+    fireEvent.change(summaryInput, { target: { value: 'First draft' } });
+
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    fireEvent.change(summaryInput, { target: { value: 'Second draft' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledTimes(1);
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Second draft',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+  });
+});

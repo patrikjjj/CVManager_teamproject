@@ -19,6 +19,12 @@ export type LoginResponse = {
   roles: string[];
 };
 
+export type UpdateProfileRequest = {
+  displayName: string;
+  currentPassword?: string;
+  newPassword?: string;
+};
+
 export function login(request: LoginRequest) {
   return apiRequest<LoginResponse>('/api/auth/login', {
     method: 'POST',
@@ -35,6 +41,13 @@ export function register(request: RegisterRequest) {
 
 export function getCurrentSession() {
   return apiRequest<LoginResponse>('/api/auth/me');
+}
+
+export function updateProfile(request: UpdateProfileRequest) {
+  return apiRequest<LoginResponse>('/api/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify(request)
+  });
 }
 
 export function logoutSession() {

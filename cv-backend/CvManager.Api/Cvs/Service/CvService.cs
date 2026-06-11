@@ -34,7 +34,7 @@ public class CvService
         bool archived,
         PageRequest pageRequest)
     {
-        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+        var scopedOwnerUserId = requesterUserId;
         var query = FilterCvs(scopedOwnerUserId, archived);
         return PageCvs(query, pageRequest);
     }
@@ -52,7 +52,7 @@ public class CvService
         bool archived,
         PageRequest? pageRequest = null)
     {
-        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+        var scopedOwnerUserId = requesterUserId;
 
         if (string.IsNullOrWhiteSpace(q))
         {
@@ -77,7 +77,7 @@ public class CvService
         bool archived,
         PageRequest pageRequest)
     {
-        var scopedOwnerUserId = requesterIsAdmin ? ownerUserId : requesterUserId;
+        var scopedOwnerUserId = requesterUserId;
         var query = FilterCvs(scopedOwnerUserId, archived);
 
         if (!string.IsNullOrWhiteSpace(q))
@@ -94,9 +94,7 @@ public class CvService
 
     public CvResponse CreateCv(CvCreateRequest request, long requesterUserId, bool requesterIsAdmin)
     {
-        var ownerUserId = requesterIsAdmin
-            ? request.OwnerUserId ?? requesterUserId
-            : requesterUserId;
+        var ownerUserId = requesterUserId;
 
         var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
@@ -221,7 +219,7 @@ public class CvService
     private Cv FindAccessibleCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindCv(id);
-        if (!requesterIsAdmin && cv.OwnerUserId != requesterUserId)
+        if (cv.OwnerUserId != requesterUserId)
         {
             throw new NotFoundException("CV not found", "CV_NOT_FOUND");
         }

@@ -83,7 +83,7 @@ export function SettingsPage() {
             disabled={current <= INTEGER_MIN}
             onClick={() => updateDraft(setting, String(Math.max(INTEGER_MIN, current - 1)))}
           >
-            −
+            -
           </button>
           <span className="step-val">{current}</span>
           <button
@@ -113,7 +113,7 @@ export function SettingsPage() {
 
   return (
     <section className="page-section">
-      <PageHeader title="Admin" description="Workspace-wide settings. Admins only." />
+      <PageHeader title="Admin Panel" description="Manage users and workspace settings." />
 
       <AdminTabs />
 
@@ -143,7 +143,7 @@ export function SettingsPage() {
                     disabled={!changed || saving}
                     onClick={() => handleSave(setting)}
                   >
-                    {saving ? 'Saving…' : 'Save'}
+                    {saving ? 'Saving...' : 'Save'}
                   </Button>
                 </div>
               </div>

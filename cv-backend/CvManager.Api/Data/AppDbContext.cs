@@ -35,6 +35,8 @@ public class AppDbContext : DbContext
             entity.Property(x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(255).IsRequired();
             entity.Property(x => x.CreatedAt).HasColumnName("created_at")
                 .HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at")
+                .HasColumnType("timestamp without time zone").IsRequired(false);
         });
 
         modelBuilder.Entity<Cv>(entity =>

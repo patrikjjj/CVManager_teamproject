@@ -4,7 +4,6 @@ using CvManager.Common.Security;
 using CvManager.Data;
 using CvManager.Users.Dto;
 using CvManager.Users.Model;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace CvManager.Users.Service;
@@ -12,24 +11,24 @@ namespace CvManager.Users.Service;
 public class UserService
 {
     private readonly AppDbContext _dbContext;
-    private readonly IPasswordHasher<UserAccount> _passwordHasher;
     private readonly ICurrentUserAccessor _currentUserAccessor;
 
     public UserService(
         AppDbContext dbContext,
-        IPasswordHasher<UserAccount> passwordHasher,
         ICurrentUserAccessor currentUserAccessor)
     {
         _dbContext = dbContext;
-        _passwordHasher = passwordHasher;
         _currentUserAccessor = currentUserAccessor;
     }
 
     public PageResponse<UserResponse> ListUsers(PageRequest pageRequest)
     {
+        EnsureCurrentAdmin();
+
         var normalized = pageRequest.Normalize("id", "asc");
         var query = _dbContext.Users.AsNoTracking()
-            .Include(user => user.Roles);
+            .Include(user => user.Roles)
+            .Where(user => user.DeletedAt == null);
         var totalItems = query.LongCount();
         var users = ApplyUserSorting(query, normalized)
             .Skip((normalized.Page - 1) * normalized.Size)
@@ -46,67 +45,13 @@ public class UserService
             totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)normalized.Size));
     }
 
-    public UserResponse GetUser(long id)
-    {
-        var user = _dbContext.Users.AsNoTracking()
-            .Include(u => u.Roles)
-            .FirstOrDefault(u => u.Id == id)
-            ?? throw new NotFoundException("User not found", "USER_NOT_FOUND");
-        return ToResponse(user);
-    }
-
-    public UserResponse CreateUser(CreateUserRequest request)
-    {
-        var email = (request.Email ?? string.Empty).Trim();
-        EnsureEmailUnique(email);
-
-        var user = new UserAccount
-        {
-            Email = email,
-            DisplayName = (request.DisplayName ?? string.Empty).Trim()
-        };
-
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.Password ?? string.Empty);
-        user.Roles = ResolveRoles(request.Roles);
-
-        _dbContext.Users.Add(user);
-        _dbContext.SaveChanges();
-
-        return GetUser(user.Id);
-    }
-
-    public UserResponse UpdateUser(long id, UpdateUserRequest request)
-    {
-        var user = _dbContext.Users
-            .Include(u => u.Roles)
-            .FirstOrDefault(u => u.Id == id)
-            ?? throw new NotFoundException("User not found", "USER_NOT_FOUND");
-
-        var email = (request.Email ?? string.Empty).Trim();
-        EnsureEmailUnique(email, id);
-
-        user.Email = email;
-        user.DisplayName = (request.DisplayName ?? string.Empty).Trim();
-
-        if (request.Password is not null)
-        {
-            if (string.IsNullOrWhiteSpace(request.Password))
-            {
-                throw new BadRequestException("Password cannot be blank", "USER_PASSWORD_BLANK");
-            }
-
-            user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
-        }
-
-        _dbContext.SaveChanges();
-        return ToResponse(user);
-    }
-
     public UserResponse UpdateUserRoles(long id, UpdateUserRolesRequest request)
     {
+        EnsureCurrentAdmin();
+
         var user = _dbContext.Users
             .Include(u => u.Roles)
-            .FirstOrDefault(u => u.Id == id)
+            .FirstOrDefault(u => u.Id == id && u.DeletedAt == null)
             ?? throw new NotFoundException("User not found", "USER_NOT_FOUND");
 
         var nextRoles = ResolveRoles(request.Roles);
@@ -128,21 +73,13 @@ public class UserService
         return ToResponse(user);
     }
 
-    public void ResetUserPassword(long id, ResetUserPasswordRequest request)
-    {
-        var user = _dbContext.Users
-            .FirstOrDefault(u => u.Id == id)
-            ?? throw new NotFoundException("User not found", "USER_NOT_FOUND");
-
-        user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword ?? string.Empty);
-        _dbContext.SaveChanges();
-    }
-
     public void DeleteUser(long id)
     {
+        EnsureCurrentAdmin();
+
         var user = _dbContext.Users
             .Include(u => u.Roles)
-            .FirstOrDefault(u => u.Id == id)
+            .FirstOrDefault(u => u.Id == id && u.DeletedAt == null)
             ?? throw new NotFoundException("User not found", "USER_NOT_FOUND");
 
         var currentUser = _currentUserAccessor.GetRequiredUser();
@@ -153,19 +90,16 @@ public class UserService
                 "USER_SELF_DELETE_FORBIDDEN");
         }
 
-        _dbContext.Users.Remove(user);
+        user.DeletedAt = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
         _dbContext.SaveChanges();
     }
 
-    private void EnsureEmailUnique(string email, long? ignoredUserId = null)
+    private void EnsureCurrentAdmin()
     {
-        var normalized = email.ToLower();
-        var duplicateExists = _dbContext.Users
-            .Any(u => u.Email.ToLower() == normalized && (!ignoredUserId.HasValue || u.Id != ignoredUserId.Value));
-
-        if (duplicateExists)
+        var currentUser = _currentUserAccessor.GetRequiredUser();
+        if (!currentUser.Admin)
         {
-            throw new BadRequestException("Email is already in use", "USER_EMAIL_TAKEN");
+            throw new ForbiddenException("Admin role is required", "ADMIN_REQUIRED");
         }
     }
 

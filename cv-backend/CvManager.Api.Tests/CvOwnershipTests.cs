@@ -1,4 +1,3 @@
-using CvManager.Admin.Controller;
 using CvManager.Admin.Dto;
 using CvManager.Admin.Model;
 using CvManager.Admin.Service;
@@ -14,8 +13,6 @@ using CvManager.Cvs.Service;
 using CvManager.Data;
 using CvManager.Users.Model;
 using CvManager.Users.Service;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -135,27 +132,31 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCanManageAllCvs()
+    public void AdminCanManageOnlyOwnCvs()
     {
         var harness = CreateHarness();
 
         var cvs = harness.CvService.ListCvs(
             AdminId,
             requesterIsAdmin: true,
-            ownerUserId: null,
+            ownerUserId: BobId,
             archived: false,
             new PageRequest()).Items;
-        var bobCv = harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true);
-        var updated = harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true);
+        var adminCv = harness.CvService.GetCv(3, AdminId, requesterIsAdmin: true);
+        var updated = harness.CvService.UpdateCv(3, new CvUpdateRequest("Admin Updated CV"), AdminId, requesterIsAdmin: true);
         var created = harness.CvService.CreateCv(
             new CvCreateRequest("Bob Extra CV", BobId, null),
             AdminId,
             requesterIsAdmin: true);
+        var bobCvException = Assert.Throws<NotFoundException>(() =>
+            harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true));
 
-        Assert.Equal(2, cvs.Count);
-        Assert.Equal(BobId, bobCv.OwnerUserId);
-        Assert.Equal("Bob Updated CV", updated.Title);
-        Assert.Equal(BobId, created.OwnerUserId);
+        var cv = Assert.Single(cvs);
+        Assert.Equal(3, cv.Id);
+        Assert.Equal(AdminId, adminCv.OwnerUserId);
+        Assert.Equal("Admin Updated CV", updated.Title);
+        Assert.Equal(AdminId, created.OwnerUserId);
+        Assert.Equal("CV_NOT_FOUND", bobCvException.Code);
     }
 
     [Fact]
@@ -314,11 +315,11 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminDeleteRemovesCvAndItsSuggestions()
+    public void OwnerDeleteRemovesCvAndItsSuggestions()
     {
         var harness = CreateHarness();
 
-        harness.CvService.DeleteCv(2, AdminId, requesterIsAdmin: true);
+        harness.CvService.DeleteCv(2, BobId, requesterIsAdmin: false);
 
         Assert.False(harness.DbContext.Cvs.Any(cv => cv.Id == 2));
         Assert.False(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
@@ -512,25 +513,24 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCanUpdateCvSectionForAnyUser()
+    public void AdminCannotUpdateOtherUsersCvSection()
     {
         var harness = CreateHarness();
 
-        var updated = harness.CvService.UpdateSkillsSection(
+        var exception = Assert.Throws<NotFoundException>(() => harness.CvService.UpdateSkillsSection(
             2,
             new SkillsSectionRequest(new List<SkillEntry>
             {
                 new("SQL", "Advanced")
             }),
             AdminId,
-            requesterIsAdmin: true);
+            requesterIsAdmin: true));
 
-        Assert.Equal(BobId, updated.OwnerUserId);
-        Assert.Equal("SQL", updated.Content?.Skills?.Single().Name);
+        Assert.Equal("CV_NOT_FOUND", exception.Code);
     }
 
     [Fact]
-    public async Task AiActionsRequireCvAccessAndAllowAdmin()
+    public async Task AiActionsRequireCvAccessAndAllowAdminOwnCv()
     {
         var harness = CreateHarness();
 
@@ -538,12 +538,12 @@ public class CvOwnershipTests
             () => harness.AiService.ListSuggestions(2, AliceId, requesterIsAdmin: false));
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
-        var suggestions = harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true);
-        var created = await harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true);
+        var adminOtherCvException = Assert.Throws<NotFoundException>(
+            () => harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true));
+        var created = await harness.AiService.ImproveSection("summary", 3, AdminId, requesterIsAdmin: true);
 
-        Assert.Single(suggestions);
-        Assert.Equal(2, suggestions[0].CvId);
-        Assert.Equal(2, created.CvId);
+        Assert.Equal("CV_NOT_FOUND", adminOtherCvException.Code);
+        Assert.Equal(3, created.CvId);
     }
 
     [Fact]
@@ -553,13 +553,13 @@ public class CvOwnershipTests
         harness.AppSettingsService.UpdateSetting(AppSettingKeys.AiEnabled, new AppSettingUpdateRequest("false"));
 
         var exception = await Assert.ThrowsAsync<BadRequestException>(
-            () => harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true));
+            () => harness.AiService.ImproveSection("summary", 1, AliceId, requesterIsAdmin: false));
 
         Assert.Equal("AI_DISABLED", exception.Code);
     }
 
     [Fact]
-    public void AdminSettingsListOnlyConfiguredNonSensitiveSettings()
+    public void AppSettingsListOnlyConfiguredNonSensitiveSettings()
     {
         var harness = CreateHarness();
         harness.DbContext.AppSettings.Add(new AppSetting
@@ -582,7 +582,7 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminSettingsUpdateValidatesAndNormalizesValues()
+    public void AppSettingsUpdateValidatesAndNormalizesValues()
     {
         var harness = CreateHarness();
 
@@ -610,17 +610,6 @@ public class CvOwnershipTests
         Assert.Equal("SETTING_INVALID", exception.Code);
     }
 
-    [Fact]
-    public void AdminSettingsEndpointRequiresAdminRole()
-    {
-        var authorize = typeof(AdminSettingsController)
-            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
-            .Cast<AuthorizeAttribute>()
-            .Single();
-
-        Assert.Equal(AppRoles.Admin, authorize.Roles);
-    }
-
     private static TestHarness CreateHarness()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -636,7 +625,6 @@ public class CvOwnershipTests
         var currentUser = new CurrentUser(AdminId, "admin@example.com", "Admin User", Admin: true);
         var userService = new UserService(
             dbContext,
-            new PasswordHasher<UserAccount>(),
             new FixedCurrentUserAccessor(currentUser));
         return new TestHarness(dbContext, cvService, aiService, appSettingsService, userService);
     }
@@ -651,7 +639,8 @@ public class CvOwnershipTests
         dbContext.Users.AddRange(admin, alice, bob);
         dbContext.Cvs.AddRange(
             new Cv { Id = 1, Owner = alice, OwnerUserId = alice.Id, Title = "Alice Demo CV", CreatedAt = now, UpdatedAt = now },
-            new Cv { Id = 2, Owner = bob, OwnerUserId = bob.Id, Title = "Bob Demo CV", CreatedAt = now, UpdatedAt = now });
+            new Cv { Id = 2, Owner = bob, OwnerUserId = bob.Id, Title = "Bob Demo CV", CreatedAt = now, UpdatedAt = now },
+            new Cv { Id = 3, Owner = admin, OwnerUserId = admin.Id, Title = "Admin Demo CV", CreatedAt = now, UpdatedAt = now });
         dbContext.AiSuggestions.Add(new AiSuggestion
         {
             Id = 1,

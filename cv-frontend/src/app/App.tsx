@@ -120,7 +120,7 @@ export function App() {
                 className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
               >
                 <Icon name="doc" size={17} />
-                <span>{isAdmin ? 'CVs' : 'My CVs'}</span>
+                <span>My CVs</span>
               </NavLink>
               <NavLink
                 to="/profile"

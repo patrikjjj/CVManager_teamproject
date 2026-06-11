@@ -355,6 +355,21 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void UpdateCvContentEscapesUnsafeTextBeforePersistence()
+    {
+        var harness = CreateHarness();
+        var content = new CvContent(
+            new PersonalDetails("<b>Alice</b>", "alice@example.com", null, null),
+            "<script>alert('x')</script>",
+            null, null, null, null, null);
+
+        var updated = harness.CvService.UpdateCvContent(1, content, AliceId, requesterIsAdmin: false);
+
+        Assert.Equal("&lt;b&gt;Alice&lt;/b&gt;", updated.Content?.PersonalDetails?.FullName);
+        Assert.Equal("&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt;", updated.Content?.Summary);
+    }
+
+    [Fact]
     public void UpdateSummarySectionPreservesOtherSections()
     {
         var harness = CreateHarness();

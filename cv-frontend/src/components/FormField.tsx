@@ -9,10 +9,7 @@ type FormFieldProps = PropsWithChildren<{
 export function FormField({ label, htmlFor, required = false, children }: FormFieldProps) {
   return (
     <label className="form-field" htmlFor={htmlFor}>
-      <span>
-        {label}
-        {required ? <span className="required-marker" aria-hidden="true">*</span> : null}
-      </span>
+      <span className={required ? 'required-label' : undefined}>{label}</span>
       {children}
     </label>
   );

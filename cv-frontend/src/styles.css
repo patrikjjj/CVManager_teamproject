@@ -355,10 +355,15 @@ h4 {
   font-size: 13px;
 }
 
-.required-marker {
+.required-marker,
+.required-label::after {
   margin-left: 3px;
   color: var(--danger);
   font-weight: 800;
+}
+
+.required-label::after {
+  content: "*";
 }
 
 .text-input,

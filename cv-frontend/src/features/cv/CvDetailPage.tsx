@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { Icon } from '../../components/Icon';
@@ -15,6 +16,9 @@ export function CvDetailPage() {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [runningAction, setRunningAction] = useState('');
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -50,16 +54,16 @@ export function CvDetailPage() {
     finally { setRunningAction(''); }
   }
 
-  async function handleDelete() {
-    if (!cv || !window.confirm('Permanently delete this CV?')) return;
-    setRunningAction('delete');
-    setActionError('');
+  async function handleConfirmDelete() {
+    if (!cv) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
       await deleteCv(cv.id);
-      navigate('/');
+      navigate('/', { state: { notice: `Deleted "${cv.title}".` } });
     } catch (ex) {
-      setActionError(ex instanceof Error ? ex.message : 'Delete failed');
-      setRunningAction('');
+      setDeleteError(ex instanceof Error ? ex.message : 'Delete failed');
+      setDeleting(false);
     }
   }
 
@@ -97,8 +101,8 @@ export function CvDetailPage() {
               {runningAction === 'archive' ? 'Archiving…' : 'Archive'}
             </Button>
           )}
-          <Button type="button" variant="danger" onClick={handleDelete} disabled={runningAction === 'delete'}>
-            {runningAction === 'delete' ? 'Deleting…' : 'Delete'}
+          <Button type="button" variant="danger" onClick={() => { setDeleteError(''); setConfirmDeleteOpen(true); }}>
+            <Icon name="trash" size={15} /> Delete
           </Button>
         </div>
       </header>
@@ -108,6 +112,24 @@ export function CvDetailPage() {
       <div className="preview-stage">
         <CvDocument title={cv.title} content={cv.content} />
       </div>
+
+      {confirmDeleteOpen ? (
+        <ConfirmDialog
+          title="Delete this CV?"
+          itemName={cv.title}
+          confirmLabel="Delete CV"
+          loading={deleting}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => {
+            if (deleting) return;
+            setConfirmDeleteOpen(false);
+            setDeleteError('');
+          }}
+        >
+          <p>This permanently removes the CV and all of its content. This can’t be undone.</p>
+        </ConfirmDialog>
+      ) : null}
     </section>
   );
 }

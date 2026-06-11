@@ -1048,6 +1048,592 @@ tbody tr:hover td {
   font-size: 12px;
 }
 
+.icon-button.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.icon-button.sm {
+  width: 30px;
+  height: 30px;
+}
+
+/* ============================================================
+   Search field (icon + input pill)
+   ============================================================ */
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r-sm);
+  background: var(--srf);
+  color: var(--mut);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.search-field:focus-within {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft);
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+
+.search-field input::placeholder {
+  color: #a59f93;
+}
+
+/* ============================================================
+   CV list — card grid
+   ============================================================ */
+
+.cv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 18px;
+}
+
+.cv-card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.cv-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.cv-doc-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+
+.cv-card h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+
+.cv-card h3 a {
+  color: var(--ink);
+}
+
+.cv-card h3 a:hover {
+  color: var(--acc-ink);
+  text-decoration: none;
+}
+
+.cv-role {
+  margin-top: 3px;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.cv-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--brd-soft);
+}
+
+.cv-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mut);
+  font-size: 12.5px;
+}
+
+.cv-new {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 180px;
+  padding: 28px 20px;
+  border: 1.5px dashed var(--brd);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+  text-align: center;
+}
+
+.cv-new:hover {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+  text-decoration: none;
+}
+
+.cv-new-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--brd-soft);
+}
+
+.cv-new:hover .cv-new-ic {
+  background: var(--acc-mid);
+}
+
+.cv-new strong {
+  color: var(--ink);
+  font-size: 14.5px;
+}
+
+.cv-new span {
+  font-size: 12.5px;
+}
+
+/* ============================================================
+   Editor — section nav + form cards
+   ============================================================ */
+
+.editor-section {
+  display: grid;
+  gap: 18px;
+  max-width: 1100px;
+}
+
+.editor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.crumbs a {
+  color: var(--mut);
+}
+
+.crumbs a:hover {
+  color: var(--acc-ink);
+}
+
+.editor-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.editor-cols {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sec-nav {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 10px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  box-shadow: var(--shadow);
+}
+
+.sec-nav-title {
+  padding: 0 10px 8px;
+  color: var(--mut);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sec-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: var(--r-xs);
+  color: var(--mut);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sec-item:hover {
+  background: var(--brd-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sec-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid var(--brd);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+}
+
+.sec-dot.done {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+
+.editor-main {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.form-card {
+  padding: 20px 22px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  box-shadow: var(--shadow);
+  scroll-margin-top: 20px;
+}
+
+.form-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.form-card-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.form-hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--mut);
+  font-size: 12.5px;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.field-grid .full {
+  grid-column: 1 / -1;
+}
+
+.entry-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--brd-soft);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.entry-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.entry-card-head strong {
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.add-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 11px;
+  border: 1.5px dashed var(--brd);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.add-entry:hover {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+
+.section-feedback {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ============================================================
+   Admin — tabs + table cells
+   ============================================================ */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--brd);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 9px 14px 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tab.active {
+  color: var(--acc-ink);
+  border-bottom-color: var(--acc);
+}
+
+.table-card {
+  border: 1px solid var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.table-toolbar {
+  display: flex;
+  gap: 10px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--brd-soft);
+}
+
+.table-toolbar .search-field {
+  flex: 1;
+  max-width: 420px;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.user-cell .user-meta strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: 2px;
+  justify-content: flex-end;
+}
+
+.td-actions {
+  text-align: right;
+}
+
+/* ============================================================
+   Admin settings — rows with toggle / stepper
+   ============================================================ */
+
+.settings-card {
+  padding: 4px 24px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  box-shadow: var(--shadow);
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--brd-soft);
+}
+
+.set-row:last-child {
+  border-bottom: 0;
+}
+
+.set-info {
+  max-width: 460px;
+}
+
+.set-info strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.set-info span {
+  display: block;
+  margin-top: 3px;
+  color: var(--mut);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.set-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toggle {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brd);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.toggle.on {
+  background: var(--acc);
+}
+
+.toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: left 0.15s ease;
+}
+
+.toggle.on .toggle-knob {
+  left: 21px;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--brd);
+  border-radius: 10px;
+  background: var(--srf);
+}
+
+.step-btn {
+  width: 34px;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.step-btn:hover:not(:disabled) {
+  background: var(--brd-soft);
+  color: var(--ink);
+}
+
+.step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.step-val {
+  min-width: 44px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
 /* ============================================================
    Responsive
    ============================================================ */
@@ -1065,6 +1651,34 @@ tbody tr:hover td {
 @media (max-width: 900px) {
   .detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .editor-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .sec-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .sec-nav-title {
+    width: 100%;
+    padding-bottom: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .set-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
   }
 }
 

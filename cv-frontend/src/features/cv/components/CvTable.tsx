@@ -11,7 +11,12 @@ type CvTableProps = {
 
 export function CvTable({ cvs, sortBy, sortDirection, onSortChange }: CvTableProps) {
   if (cvs.length === 0) {
-    return <p className="muted">No CVs found.</p>;
+    return (
+      <div className="empty-state">
+        <p className="empty-state-title">No CVs found</p>
+        <p className="muted">Create a new CV or adjust your search to see results here.</p>
+      </div>
+    );
   }
 
   function sortLabel(field: CvSortBy, label: string) {
@@ -49,11 +54,15 @@ export function CvTable({ cvs, sortBy, sortDirection, onSortChange }: CvTablePro
           {cvs.map((cv) => (
             <tr key={cv.id}>
               <td>
-                <Link to={`/cvs/${cv.id}`}>{cv.title}</Link>
+                <Link to={`/cvs/${cv.id}`} className="cv-title-link">{cv.title}</Link>
               </td>
-              <td>{cv.ownerEmail}</td>
-              <td>{cv.isArchived ? 'Archived' : 'Active'}</td>
-              <td>{formatDateTime(cv.updatedAt)}</td>
+              <td className="td-mut">{cv.ownerEmail}</td>
+              <td>
+                <span className={`chip ${cv.isArchived ? '' : 'ok'}`}>
+                  {cv.isArchived ? 'Archived' : 'Active'}
+                </span>
+              </td>
+              <td className="td-mut">{formatDateTime(cv.updatedAt)}</td>
             </tr>
           ))}
         </tbody>

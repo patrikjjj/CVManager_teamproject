@@ -538,6 +538,39 @@ tbody tr:hover td {
   gap: 6px;
 }
 
+.td-mut {
+  color: var(--mut);
+}
+
+.cv-title-link {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.cv-title-link:hover {
+  color: var(--acc-ink);
+}
+
+.empty-state {
+  display: grid;
+  gap: 4px;
+  padding: 48px 24px;
+  border: 1px dashed var(--brd);
+  border-radius: var(--r);
+  background: var(--srf);
+  text-align: center;
+}
+
+.empty-state-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.empty-state .muted {
+  margin: 0;
+}
+
 /* Chips / status pills */
 .chip {
   display: inline-flex;

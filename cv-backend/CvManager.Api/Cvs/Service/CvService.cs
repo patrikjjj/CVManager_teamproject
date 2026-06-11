@@ -267,11 +267,8 @@ public class CvService
         return pageRequest.SortBy.ToLowerInvariant() switch
         {
             "title" => pageRequest.Descending
-                ? query.OrderByDescending(cv => cv.Title).ThenByDescending(cv => cv.Id)
-                : query.OrderBy(cv => cv.Title).ThenBy(cv => cv.Id),
-            "owneremail" => pageRequest.Descending
-                ? query.OrderByDescending(cv => cv.Owner.Email).ThenByDescending(cv => cv.Id)
-                : query.OrderBy(cv => cv.Owner.Email).ThenBy(cv => cv.Id),
+                ? query.OrderByDescending(cv => cv.Title.ToLower()).ThenByDescending(cv => cv.Title).ThenByDescending(cv => cv.Id)
+                : query.OrderBy(cv => cv.Title.ToLower()).ThenBy(cv => cv.Title).ThenBy(cv => cv.Id),
             "createdat" => pageRequest.Descending
                 ? query.OrderByDescending(cv => cv.CreatedAt).ThenByDescending(cv => cv.Id)
                 : query.OrderBy(cv => cv.CreatedAt).ThenBy(cv => cv.Id),

@@ -58,7 +58,7 @@ export type PageResponse<T> = {
   totalPages: number;
 };
 
-export type CvSortBy = 'title' | 'ownerEmail' | 'updatedAt';
+export type CvSortBy = 'title' | 'updatedAt';
 export type SortDirection = 'asc' | 'desc';
 
 export type CvListParams = {

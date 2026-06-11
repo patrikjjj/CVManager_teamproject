@@ -44,8 +44,7 @@ const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: 
   { value: 'updatedAt:desc', label: 'Last edited', sortBy: 'updatedAt', direction: 'desc' },
   { value: 'updatedAt:asc', label: 'Oldest edited', sortBy: 'updatedAt', direction: 'asc' },
   { value: 'title:asc', label: 'Title A–Z', sortBy: 'title', direction: 'asc' },
-  { value: 'title:desc', label: 'Title Z–A', sortBy: 'title', direction: 'desc' },
-  { value: 'ownerEmail:asc', label: 'Owner A–Z', sortBy: 'ownerEmail', direction: 'asc' }
+  { value: 'title:desc', label: 'Title Z–A', sortBy: 'title', direction: 'desc' }
 ];
 
 export function CvListPage() {

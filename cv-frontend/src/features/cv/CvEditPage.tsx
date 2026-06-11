@@ -5,7 +5,6 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
-import { improveSummary } from '../ai/aiApi';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
@@ -51,8 +50,6 @@ export function CvEditPage() {
   const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
   const [sectionErrors, setSectionErrors] = useState<Partial<Record<EditableSection, string>>>({});
   const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
-  const [summaryAiRunning, setSummaryAiRunning] = useState(false);
-  const [summaryAiNotice, setSummaryAiNotice] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -128,33 +125,6 @@ export function CvEditPage() {
     }
   }
 
-  async function handleImproveSummary() {
-    if (!isEdit || !id) return;
-
-    setSummaryAiRunning(true);
-    setSummaryAiNotice('');
-    setSectionErrors(current => ({ ...current, summary: '' }));
-    try {
-      await improveSummary(Number(id));
-      setSummaryAiNotice('Summary improvement suggestion created.');
-    } catch (ex) {
-      setSectionErrors(current => ({
-        ...current,
-        summary: ex instanceof Error ? ex.message : 'Improve summary failed'
-      }));
-    } finally {
-      setSummaryAiRunning(false);
-    }
-  }
-
-  function handleWorkDescriptionImproveSummary() {
-    setSectionErrors(current => ({ ...current, workExperience: '' }));
-    setSectionNotices(current => ({
-      ...current,
-      workExperience: 'Work experience description improvement is not implemented yet.'
-    }));
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -207,14 +177,6 @@ export function CvEditPage() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={handleImproveSummary}
-                disabled={summaryAiRunning}
-              >
-                {summaryAiRunning ? 'Improving...' : 'Improve summary'}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
                 onClick={() => handleSaveSection('summary')}
                 disabled={savingSection === 'summary'}
               >
@@ -231,7 +193,6 @@ export function CvEditPage() {
         />
         {sectionErrors.summary ? <ErrorMessage message={sectionErrors.summary} /> : null}
         {sectionNotices.summary ? <p className="notice-message">{sectionNotices.summary}</p> : null}
-        {summaryAiNotice ? <p className="notice-message">{summaryAiNotice}</p> : null}
 
         <SectionList
           title="Education"
@@ -283,11 +244,6 @@ export function CvEditPage() {
               <TextInput placeholder="Start date" value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} />
               <TextInput placeholder="End date" value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} />
               <textarea className="text-input" placeholder="Description" rows={2} value={entry.description ?? ''} onChange={e => update(setWork, i, { description: e.target.value })} />
-              {isEdit ? (
-                <Button type="button" variant="secondary" onClick={handleWorkDescriptionImproveSummary}>
-                  Improve summary
-                </Button>
-              ) : null}
             </>
           )}
         />

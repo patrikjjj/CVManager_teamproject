@@ -86,9 +86,11 @@ title
 file
 ```
 
-Admin user endpoints:
+Admin panel endpoints:
 
 ```text
+GET /api/admin/settings
+PUT /api/admin/settings/{key}
 GET /api/users
 PUT /api/users/{id}/roles
 DELETE /api/users/{id}

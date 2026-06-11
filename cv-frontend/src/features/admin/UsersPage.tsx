@@ -13,6 +13,7 @@ import {
   type User,
   updateUserRoles
 } from './usersApi';
+import { AdminTabs } from './AdminTabs';
 
 type ModalState =
   | { type: 'role'; user: User }
@@ -65,9 +66,11 @@ export function UsersPage() {
   return (
     <section className="page-section">
       <PageHeader
-        title="Users"
-        description="Review users and manage roles."
+        title="Admin Panel"
+        description="Manage users and workspace settings."
       />
+
+      <AdminTabs />
 
       {error ? <ErrorMessage message={error} /> : null}
 

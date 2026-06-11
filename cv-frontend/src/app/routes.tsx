@@ -9,6 +9,7 @@ import { CvListPage } from '../features/cv/CvListPage';
 import { RequireRole } from '../features/auth/RequireRole';
 import { Roles } from '../features/auth/roles';
 import { UsersPage } from '../features/admin/UsersPage';
+import { SettingsPage } from '../features/admin/SettingsPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -37,6 +38,16 @@ export const router = createBrowserRouter([
           <RequireAuth>
             <RequireRole role={Roles.Admin}>
               <UsersPage />
+            </RequireRole>
+          </RequireAuth>
+        )
+      },
+      {
+        path: 'admin/settings',
+        element: (
+          <RequireAuth>
+            <RequireRole role={Roles.Admin}>
+              <SettingsPage />
             </RequireRole>
           </RequireAuth>
         )

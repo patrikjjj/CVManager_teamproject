@@ -128,7 +128,7 @@ export function App() {
                   className={() => (adminActive ? 'nav-link active' : 'nav-link')}
                 >
                   <Icon name="users" size={17} />
-                  <span>Users</span>
+                  <span>Admin panel</span>
                 </NavLink>
               ) : null}
             </>

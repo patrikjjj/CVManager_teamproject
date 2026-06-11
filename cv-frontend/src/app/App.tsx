@@ -99,12 +99,11 @@ export function App() {
 
   const isAdmin = Boolean(user?.roles?.includes(Roles.Admin));
   const adminActive = location.pathname.startsWith('/admin');
-  const homePath = isAdmin ? '/admin/users' : '/';
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <NavLink to={homePath} className="brand" aria-label="Go to main page">
+        <NavLink to="/" className="brand" aria-label="Go to main page">
           <span className="logo-mark">CV</span>
           <span className="brand-text">
             <span className="brand-name">{runtimeSettings.applicationDisplayName}</span>
@@ -115,6 +114,14 @@ export function App() {
         <nav className="nav-list" aria-label="Main navigation">
           {user ? (
             <>
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+              >
+                <Icon name="doc" size={17} />
+                <span>My CVs</span>
+              </NavLink>
               {isAdmin ? (
                 <NavLink
                   to="/admin/users"
@@ -123,16 +130,7 @@ export function App() {
                   <Icon name="users" size={17} />
                   <span>Users</span>
                 </NavLink>
-              ) : (
-                <NavLink
-                  to="/"
-                  end
-                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-                >
-                  <Icon name="doc" size={17} />
-                  <span>My CVs</span>
-                </NavLink>
-              )}
+              ) : null}
             </>
           ) : null}
         </nav>

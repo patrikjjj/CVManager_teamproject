@@ -132,29 +132,31 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCannotAccessCvs()
+    public void AdminCanManageOnlyOwnCvs()
     {
         var harness = CreateHarness();
 
-        var listException = Assert.Throws<ForbiddenException>(() => harness.CvService.ListCvs(
+        var cvs = harness.CvService.ListCvs(
             AdminId,
             requesterIsAdmin: true,
-            ownerUserId: null,
+            ownerUserId: BobId,
             archived: false,
-            new PageRequest()));
-        var getException = Assert.Throws<ForbiddenException>(() =>
-            harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true));
-        var updateException = Assert.Throws<ForbiddenException>(() =>
-            harness.CvService.UpdateCv(2, new CvUpdateRequest("Bob Updated CV"), AdminId, requesterIsAdmin: true));
-        var createException = Assert.Throws<ForbiddenException>(() => harness.CvService.CreateCv(
+            new PageRequest()).Items;
+        var adminCv = harness.CvService.GetCv(3, AdminId, requesterIsAdmin: true);
+        var updated = harness.CvService.UpdateCv(3, new CvUpdateRequest("Admin Updated CV"), AdminId, requesterIsAdmin: true);
+        var created = harness.CvService.CreateCv(
             new CvCreateRequest("Bob Extra CV", BobId, null),
             AdminId,
-            requesterIsAdmin: true));
+            requesterIsAdmin: true);
+        var bobCvException = Assert.Throws<NotFoundException>(() =>
+            harness.CvService.GetCv(2, AdminId, requesterIsAdmin: true));
 
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", listException.Code);
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", getException.Code);
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", updateException.Code);
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", createException.Code);
+        var cv = Assert.Single(cvs);
+        Assert.Equal(3, cv.Id);
+        Assert.Equal(AdminId, adminCv.OwnerUserId);
+        Assert.Equal("Admin Updated CV", updated.Title);
+        Assert.Equal(AdminId, created.OwnerUserId);
+        Assert.Equal("CV_NOT_FOUND", bobCvException.Code);
     }
 
     [Fact]
@@ -496,11 +498,11 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void AdminCannotUpdateCvSectionForAnyUser()
+    public void AdminCannotUpdateOtherUsersCvSection()
     {
         var harness = CreateHarness();
 
-        var exception = Assert.Throws<ForbiddenException>(() => harness.CvService.UpdateSkillsSection(
+        var exception = Assert.Throws<NotFoundException>(() => harness.CvService.UpdateSkillsSection(
             2,
             new SkillsSectionRequest(new List<SkillEntry>
             {
@@ -509,11 +511,11 @@ public class CvOwnershipTests
             AdminId,
             requesterIsAdmin: true));
 
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", exception.Code);
+        Assert.Equal("CV_NOT_FOUND", exception.Code);
     }
 
     [Fact]
-    public async Task AiActionsRequireCvAccessAndBlockAdmin()
+    public async Task AiActionsRequireCvAccessAndAllowAdminOwnCv()
     {
         var harness = CreateHarness();
 
@@ -521,13 +523,12 @@ public class CvOwnershipTests
             () => harness.AiService.ListSuggestions(2, AliceId, requesterIsAdmin: false));
         Assert.Equal("CV_NOT_FOUND", exception.Code);
 
-        var adminListException = Assert.Throws<ForbiddenException>(
+        var adminOtherCvException = Assert.Throws<NotFoundException>(
             () => harness.AiService.ListSuggestions(2, AdminId, requesterIsAdmin: true));
-        var adminImproveException = await Assert.ThrowsAsync<ForbiddenException>(
-            () => harness.AiService.ImproveSection("summary", 2, AdminId, requesterIsAdmin: true));
+        var created = await harness.AiService.ImproveSection("summary", 3, AdminId, requesterIsAdmin: true);
 
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", adminListException.Code);
-        Assert.Equal("CV_ADMIN_ACCESS_FORBIDDEN", adminImproveException.Code);
+        Assert.Equal("CV_NOT_FOUND", adminOtherCvException.Code);
+        Assert.Equal(3, created.CvId);
     }
 
     [Fact]
@@ -623,7 +624,8 @@ public class CvOwnershipTests
         dbContext.Users.AddRange(admin, alice, bob);
         dbContext.Cvs.AddRange(
             new Cv { Id = 1, Owner = alice, OwnerUserId = alice.Id, Title = "Alice Demo CV", CreatedAt = now, UpdatedAt = now },
-            new Cv { Id = 2, Owner = bob, OwnerUserId = bob.Id, Title = "Bob Demo CV", CreatedAt = now, UpdatedAt = now });
+            new Cv { Id = 2, Owner = bob, OwnerUserId = bob.Id, Title = "Bob Demo CV", CreatedAt = now, UpdatedAt = now },
+            new Cv { Id = 3, Owner = admin, OwnerUserId = admin.Id, Title = "Admin Demo CV", CreatedAt = now, UpdatedAt = now });
         dbContext.AiSuggestions.Add(new AiSuggestion
         {
             Id = 1,

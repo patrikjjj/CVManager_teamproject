@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { App } from './App';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -10,7 +9,6 @@ import { CvListPage } from '../features/cv/CvListPage';
 import { RequireRole } from '../features/auth/RequireRole';
 import { Roles } from '../features/auth/roles';
 import { UsersPage } from '../features/admin/UsersPage';
-import { getCurrentUser } from '../features/auth/authStore';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -19,10 +17,10 @@ export const router = createBrowserRouter([
     path: '/',
     element: <App />,
     children: [
-      { index: true, element: <RequireAuth><HomeRoute /></RequireAuth> },
-      { path: 'upload', element: <RequireAuth><RequireCvAccess><CvEditPage /></RequireCvAccess></RequireAuth> },
-      { path: 'cvs/:id', element: <RequireAuth><RequireCvAccess><CvDetailPage /></RequireCvAccess></RequireAuth> },
-      { path: 'cvs/:id/edit', element: <RequireAuth><RequireCvAccess><CvEditPage /></RequireCvAccess></RequireAuth> },
+      { index: true, element: <RequireAuth><CvListPage /></RequireAuth> },
+      { path: 'upload', element: <RequireAuth><CvEditPage /></RequireAuth> },
+      { path: 'cvs/:id', element: <RequireAuth><CvDetailPage /></RequireAuth> },
+      { path: 'cvs/:id/edit', element: <RequireAuth><CvEditPage /></RequireAuth> },
       {
         path: 'admin',
         element: (
@@ -46,23 +44,3 @@ export const router = createBrowserRouter([
     ]
   }
 ]);
-
-function HomeRoute() {
-  const user = getCurrentUser();
-
-  if (user?.roles?.includes(Roles.Admin)) {
-    return <Navigate to="/admin/users" replace />;
-  }
-
-  return <CvListPage />;
-}
-
-function RequireCvAccess({ children }: { children: ReactNode }) {
-  const user = getCurrentUser();
-
-  if (user?.roles?.includes(Roles.Admin)) {
-    return <Navigate to="/admin/users" replace />;
-  }
-
-  return <>{children}</>;
-}

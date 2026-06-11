@@ -33,8 +33,6 @@ public class CvService
         bool archived,
         PageRequest pageRequest)
     {
-        EnsureCvAccessAllowed(requesterIsAdmin);
-
         var scopedOwnerUserId = requesterUserId;
         var query = FilterCvs(scopedOwnerUserId, archived);
         return PageCvs(query, pageRequest);
@@ -53,8 +51,6 @@ public class CvService
         bool archived,
         PageRequest? pageRequest = null)
     {
-        EnsureCvAccessAllowed(requesterIsAdmin);
-
         var scopedOwnerUserId = requesterUserId;
 
         if (string.IsNullOrWhiteSpace(q))
@@ -80,8 +76,6 @@ public class CvService
         bool archived,
         PageRequest pageRequest)
     {
-        EnsureCvAccessAllowed(requesterIsAdmin);
-
         var scopedOwnerUserId = requesterUserId;
         var query = FilterCvs(scopedOwnerUserId, archived);
 
@@ -99,8 +93,6 @@ public class CvService
 
     public CvResponse CreateCv(CvCreateRequest request, long requesterUserId, bool requesterIsAdmin)
     {
-        EnsureCvAccessAllowed(requesterIsAdmin);
-
         var ownerUserId = requesterUserId;
 
         var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId)
@@ -219,22 +211,12 @@ public class CvService
 
     private Cv FindAccessibleCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
-        EnsureCvAccessAllowed(requesterIsAdmin);
-
         var cv = FindCv(id);
         if (cv.OwnerUserId != requesterUserId)
         {
             throw new NotFoundException("CV not found", "CV_NOT_FOUND");
         }
         return cv;
-    }
-
-    private static void EnsureCvAccessAllowed(bool requesterIsAdmin)
-    {
-        if (requesterIsAdmin)
-        {
-            throw new ForbiddenException("Admins cannot access CVs", "CV_ADMIN_ACCESS_FORBIDDEN");
-        }
     }
 
     private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)

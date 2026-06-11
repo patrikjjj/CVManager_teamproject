@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CvEditPage } from '../../../src/features/cv/CvEditPage';
-import { createCv } from '../../../src/features/cv/cvApi';
+import { createCv, updateCvContent } from '../../../src/features/cv/cvApi';
 import { getRuntimeSettings } from '../../../src/app/settingsApi';
 
 const mockNavigate = vi.fn();
@@ -35,6 +35,7 @@ vi.mock('../../../src/app/settingsApi', async (importOriginal) => {
 });
 
 const createCvMock = vi.mocked(createCv);
+const updateCvContentMock = vi.mocked(updateCvContent);
 const getRuntimeSettingsMock = vi.mocked(getRuntimeSettings);
 
 function renderEditor() {
@@ -98,12 +99,21 @@ describe('CvEditPage (create flow)', () => {
 
     fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Frontend Developer CV' } });
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } });
     await clickCreate();
 
     expect(createCvMock).toHaveBeenCalledTimes(1);
-    const payload = createCvMock.mock.calls[0][0];
-    expect(payload.title).toBe('Frontend Developer CV');
-    expect(payload.content?.personalDetails?.fullName).toBe('Alice Doe');
+    expect(createCvMock).toHaveBeenCalledWith({ title: 'Frontend Developer CV' });
+    expect(updateCvContentMock).toHaveBeenCalledTimes(1);
+    expect(updateCvContentMock).toHaveBeenCalledWith(
+      '42',
+      expect.objectContaining({
+        personalDetails: expect.objectContaining({
+          fullName: 'Alice Doe',
+          email: 'alice@example.com'
+        })
+      })
+    );
     expect(mockNavigate).toHaveBeenCalledWith('/cvs/42');
   });
 

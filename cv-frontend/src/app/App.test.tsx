@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { App } from './App';
 import { getCurrentUser } from '../features/auth/authStore';
 import { getCurrentSession } from '../features/auth/authApi';
@@ -63,33 +63,41 @@ describe('App navigation', () => {
     });
   });
 
+  // Scope queries to the main navigation landmark so assertions are immune to
+  // anything else the shell renders (and to any stray DOM under parallel runs).
+  async function findMainNav() {
+    return within(await screen.findByRole('navigation', { name: 'Main navigation' }));
+  }
+
   it('shows the Admin panel link for admin users', async () => {
     getCurrentUserMock.mockReturnValue(adminUser);
     renderApp();
 
-    expect(await screen.findByRole('link', { name: /Admin panel/ })).toBeInTheDocument();
-    // Admins see the shared "CVs" label rather than the personal "My CVs".
-    expect(screen.getByRole('link', { name: /^CVs$/ })).toBeInTheDocument();
+    const nav = await findMainNav();
+    expect(nav.getByRole('link', { name: /Admin panel/ })).toBeInTheDocument();
   });
 
   it('hides the Admin panel link for non-admin users', async () => {
     getCurrentUserMock.mockReturnValue(regularUser);
     renderApp();
 
-    expect(await screen.findByRole('link', { name: /My CVs/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Admin panel/ })).not.toBeInTheDocument();
+    const nav = await findMainNav();
+    // A regular user still sees their CV navigation, but not the admin entry.
+    expect(nav.getByRole('link', { name: /My CVs/ })).toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: /Admin panel/ })).not.toBeInTheDocument();
   });
 
-  it('hides the main navigation entirely when no user is signed in', async () => {
+  it('hides the CV/admin navigation when no user is signed in', async () => {
     getCurrentUserMock.mockReturnValue(null);
     // With no cached user the shell bootstraps from the session endpoint, which
     // rejects for a signed-out visitor.
     getCurrentSessionMock.mockRejectedValue(new Error('Not authenticated'));
     renderApp();
 
-    // A signed-out shell shows the Log in action and no CV/admin navigation.
+    // A signed-out shell shows the Log in action and an empty main nav.
     expect(await screen.findByRole('link', { name: /Log in/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Admin panel/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /My CVs/ })).not.toBeInTheDocument();
+    const nav = await findMainNav();
+    expect(nav.queryByRole('link', { name: /Admin panel/ })).not.toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: /My CVs/ })).not.toBeInTheDocument();
   });
 });

@@ -4,8 +4,10 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
+import { Icon } from '../../components/Icon';
 import { Roles } from '../auth/roles';
 import { formatDateTime } from '../../lib/formatters';
+import { AdminTabs } from './AdminTabs';
 import {
   createUser,
   deleteUser,
@@ -23,11 +25,19 @@ type ModalState =
 
 const roleOptions = [Roles.User, Roles.Admin];
 
+function initialsFor(user: User) {
+  const source = (user.displayName || user.email).trim();
+  const parts = source.split(/[\s.\-_@]+/).filter(Boolean);
+  const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : source.slice(0, 2);
+  return letters.toUpperCase() || '?';
+}
+
 export function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
+  const [filter, setFilter] = useState('');
 
   async function loadUsers() {
     setError('');
@@ -47,49 +57,101 @@ export function UsersPage() {
     setModal(null);
   }
 
+  const normalizedFilter = filter.trim().toLowerCase();
+  const visibleUsers = normalizedFilter
+    ? users.filter(
+        (user) =>
+          user.email.toLowerCase().includes(normalizedFilter) ||
+          user.displayName.toLowerCase().includes(normalizedFilter)
+      )
+    : users;
+
   return (
     <section className="page-section">
       <PageHeader
-        title="User Management"
-        description="Create, update, and manage user access roles."
-        actions={<Button onClick={() => setModal({ type: 'create' })}>Create User</Button>}
+        title="Admin"
+        description="Manage accounts, roles, and access."
+        actions={
+          <Button onClick={() => setModal({ type: 'create' })}>
+            <Icon name="plus" size={16} strokeWidth={2.2} /> Create user
+          </Button>
+        }
       />
+
+      <AdminTabs />
 
       {error ? <ErrorMessage message={error} /> : null}
 
       {loading ? (
         <LoadingState />
       ) : (
-        <div className="table-wrap">
+        <div className="table-card">
+          <div className="table-toolbar">
+            <div className="search-field">
+              <Icon name="search" size={16} />
+              <input
+                placeholder="Search by name or email"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                aria-label="Search users"
+              />
+            </div>
+          </div>
           <table>
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Display Name</th>
-                <th>Roles</th>
+                <th>User</th>
+                <th>Role</th>
                 <th>Created</th>
-                <th>Actions</th>
+                <th className="td-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.email}</td>
-                  <td>{user.displayName}</td>
-                  <td>{user.roles.join(', ')}</td>
-                  <td>{formatDateTime(user.createdAt)}</td>
-                  <td>
-                    <div className="table-actions">
-                      <Button variant="secondary" type="button" onClick={() => setModal({ type: 'edit', user })}>
-                        Edit
-                      </Button>
-                      <Button variant="secondary" type="button" onClick={() => setModal({ type: 'delete', user })}>
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
+              {visibleUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="td-mut">No users match your search.</td>
                 </tr>
-              ))}
+              ) : (
+                visibleUsers.map((user) => (
+                  <tr key={user.id}>
+                    <td>
+                      <div className="user-cell">
+                        <span className="avatar">{initialsFor(user)}</span>
+                        <span className="user-meta">
+                          <strong>{user.displayName}</strong>
+                          <span>{user.email}</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="role-pill">{user.roles.join(', ')}</span>
+                    </td>
+                    <td className="td-mut">{formatDateTime(user.createdAt)}</td>
+                    <td className="td-actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="icon-button sm"
+                          title="Edit user"
+                          aria-label="Edit user"
+                          onClick={() => setModal({ type: 'edit', user })}
+                        >
+                          <Icon name="pen" size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button danger sm"
+                          title="Delete user"
+                          aria-label="Delete user"
+                          onClick={() => setModal({ type: 'delete', user })}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -35,10 +35,6 @@ builder.Services.AddDbContext<AppDbContext>(options => options
     .UseLazyLoadingProxies()
     .UseNpgsql(connectionString));
 
-// Configuration block bound from the App settings (app.cv).
-builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(CvStorageOptions.SectionName));
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
-
 // AI provider configuration (Ai__ApiKey / Ai__BaseUrl / Ai__Model from env or appsettings).
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
 var aiOptions = builder.Configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();

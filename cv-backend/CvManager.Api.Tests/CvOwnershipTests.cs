@@ -196,8 +196,8 @@ public class CvOwnershipTests
     public void CvListReturnsRequestedPageWithMetadata()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Alice Alpha CV", "uploads/alice-alpha.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Alice Beta CV", "uploads/alice-beta.html", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, AliceId, "Alice Alpha CV", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Alice Beta CV", DateTime.Now.AddMinutes(2));
 
         var page = harness.CvService.ListCvs(
             AliceId,
@@ -236,9 +236,9 @@ public class CvOwnershipTests
     public void CvSearchStaysScopedAndPaginatesResults()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Shared Search One", "uploads/shared-one.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Shared Search Two", "uploads/shared-two.html", DateTime.Now.AddMinutes(2));
-        AddCv(harness.DbContext, BobId, "Shared Search Bob", "uploads/shared-bob.html", DateTime.Now.AddMinutes(3));
+        AddCv(harness.DbContext, AliceId, "Shared Search One", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Shared Search Two", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, BobId, "Shared Search Bob", DateTime.Now.AddMinutes(3));
 
         var page = harness.CvService.SearchCvsPage(
             "Shared Search",
@@ -259,8 +259,8 @@ public class CvOwnershipTests
     public void CvSortingIsAppliedBeforePagination()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Charlie CV", "uploads/charlie.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Bravo CV", "uploads/bravo.html", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, AliceId, "Charlie CV", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Bravo CV", DateTime.Now.AddMinutes(2));
 
         var page = harness.CvService.ListCvs(
             AliceId,
@@ -700,7 +700,7 @@ public class CvOwnershipTests
             });
     }
 
-    private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, string path, DateTime updatedAt)
+    private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, DateTime updatedAt)
     {
         var owner = dbContext.Users.Single(user => user.Id == ownerUserId);
         dbContext.Cvs.Add(new Cv
@@ -708,7 +708,6 @@ public class CvOwnershipTests
             Owner = owner,
             OwnerUserId = owner.Id,
             Title = title,
-            UploadedHtmlFilePath = path,
             CreatedAt = updatedAt,
             UpdatedAt = updatedAt
         });

@@ -46,8 +46,6 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
             entity.Property(x => x.OwnerUserId).HasColumnName("owner_user_id").IsRequired();
             entity.Property(x => x.Title).HasColumnName("title").HasMaxLength(255).IsRequired();
-            entity.Property(x => x.UploadedHtmlFilePath).HasColumnName("uploaded_html_file_path")
-                .HasMaxLength(500).IsRequired(false);
             entity.Property(x => x.Content).HasColumnName("content")
                 .HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'");
             entity.Property(x => x.IsArchived).HasColumnName("is_archived").IsRequired();

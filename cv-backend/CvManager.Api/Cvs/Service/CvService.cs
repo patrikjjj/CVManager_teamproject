@@ -63,8 +63,7 @@ public class CvService
         var page = PageCvs(FilterCvs(scopedOwnerUserId, archived)
             .Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term)
-                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term))), pageRequest ?? new PageRequest());
+                || cv.Owner.DisplayName.ToLower().Contains(term)), pageRequest ?? new PageRequest());
 
         return page.Items.ToList();
     }
@@ -85,8 +84,7 @@ public class CvService
             var term = q.Trim().ToLower();
             query = query.Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term)
-                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term)));
+                || cv.Owner.DisplayName.ToLower().Contains(term));
         }
 
         return PageCvs(query, pageRequest);

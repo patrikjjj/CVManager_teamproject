@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, within } from '@testing-library/react';
-import { App } from './App';
-import { getCurrentUser } from '../features/auth/authStore';
-import { getCurrentSession } from '../features/auth/authApi';
-import { getRuntimeSettings } from './settingsApi';
+import { App } from '../../src/app/App';
+import { getCurrentUser } from '../../src/features/auth/authStore';
+import { getCurrentSession } from '../../src/features/auth/authApi';
+import { getRuntimeSettings } from '../../src/app/settingsApi';
 
-vi.mock('../features/auth/authStore', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../features/auth/authStore')>();
+vi.mock('../../src/features/auth/authStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/features/auth/authStore')>();
   return { ...actual, getCurrentUser: vi.fn() };
 });
 
-vi.mock('../features/auth/authApi', () => ({
+vi.mock('../../src/features/auth/authApi', () => ({
   getCurrentSession: vi.fn(),
   logoutSession: vi.fn()
 }));
 
-vi.mock('./settingsApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./settingsApi')>();
+vi.mock('../../src/app/settingsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/app/settingsApi')>();
   return { ...actual, getRuntimeSettings: vi.fn() };
 });
 

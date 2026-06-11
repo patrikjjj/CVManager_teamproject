@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { LoginPage } from './LoginPage';
-import { login } from './authApi';
-import { saveCurrentUser } from './authStore';
+import { LoginPage } from '../../../src/features/auth/LoginPage';
+import { login } from '../../../src/features/auth/authApi';
+import { saveCurrentUser } from '../../../src/features/auth/authStore';
 
 const mockNavigate = vi.fn();
 
@@ -12,8 +12,8 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
-vi.mock('./authApi', () => ({ login: vi.fn() }));
-vi.mock('./authStore', () => ({ saveCurrentUser: vi.fn() }));
+vi.mock('../../../src/features/auth/authApi', () => ({ login: vi.fn() }));
+vi.mock('../../../src/features/auth/authStore', () => ({ saveCurrentUser: vi.fn() }));
 
 const loginMock = vi.mocked(login);
 const saveCurrentUserMock = vi.mocked(saveCurrentUser);

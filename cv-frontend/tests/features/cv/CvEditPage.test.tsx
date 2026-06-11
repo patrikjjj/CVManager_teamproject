@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { CvEditPage } from './CvEditPage';
-import { createCv } from './cvApi';
-import { getRuntimeSettings } from '../../app/settingsApi';
+import { CvEditPage } from '../../../src/features/cv/CvEditPage';
+import { createCv } from '../../../src/features/cv/cvApi';
+import { getRuntimeSettings } from '../../../src/app/settingsApi';
 
 const mockNavigate = vi.fn();
 let mockParams: Record<string, string | undefined> = {};
@@ -17,7 +17,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
   };
 });
 
-vi.mock('./cvApi', () => ({
+vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: vi.fn(),
   getCv: vi.fn(),
   updateCvContent: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock('./cvApi', () => ({
   updateLinksSection: vi.fn()
 }));
 
-vi.mock('../../app/settingsApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../app/settingsApi')>();
+vi.mock('../../../src/app/settingsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/app/settingsApi')>();
   return { ...actual, getRuntimeSettings: vi.fn() };
 });
 

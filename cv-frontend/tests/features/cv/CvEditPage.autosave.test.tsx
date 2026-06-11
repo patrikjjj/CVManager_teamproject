@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CvEditPage } from './CvEditPage';
-import type { Cv } from './cvApi';
+import { CvEditPage } from '../../../src/features/cv/CvEditPage';
+import type { Cv } from '../../../src/features/cv/cvApi';
 
 const cvApiMocks = vi.hoisted(() => ({
   createCv: vi.fn(),
@@ -17,7 +17,7 @@ const cvApiMocks = vi.hoisted(() => ({
   updateLinksSection: vi.fn()
 }));
 
-vi.mock('./cvApi', () => ({
+vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: cvApiMocks.createCv,
   getCv: cvApiMocks.getCv,
   updateCvContent: cvApiMocks.updateCvContent,
@@ -30,7 +30,7 @@ vi.mock('./cvApi', () => ({
   updateLinksSection: cvApiMocks.updateLinksSection
 }));
 
-vi.mock('../../app/settingsApi', () => ({
+vi.mock('../../../src/app/settingsApi', () => ({
   DEFAULT_RUNTIME_SETTINGS: {
     applicationDisplayName: 'CV Manager',
     aiEnabled: true
@@ -41,7 +41,7 @@ vi.mock('../../app/settingsApi', () => ({
   })
 }));
 
-vi.mock('../ai/aiApi', () => ({
+vi.mock('../../../src/features/ai/aiApi', () => ({
   improveSection: vi.fn(),
   evaluateFit: vi.fn(),
   updateSuggestionStatus: vi.fn()

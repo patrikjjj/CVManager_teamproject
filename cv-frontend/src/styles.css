@@ -689,6 +689,158 @@ tbody tr:hover td {
   font-size: 13.5px;
 }
 
+/* ============================================================
+   CV preview — paper document
+   ============================================================ */
+
+.preview-stage {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 24px;
+}
+
+.doc {
+  width: 794px;
+  max-width: 100%;
+  padding: 52px 56px;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(52, 42, 22, 0.08), 0 24px 60px -22px rgba(52, 42, 22, 0.28);
+  color: #2a2825;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.doc-empty {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+  padding: 80px 40px;
+  text-align: center;
+}
+
+.doc-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 26px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--acc);
+}
+
+.doc-name {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.doc-role {
+  display: block;
+  margin-top: 3px;
+  color: var(--acc-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.doc-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--mut);
+  font-size: 12px;
+  text-align: right;
+}
+
+.doc-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 44px;
+}
+
+.doc-cols.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.doc-sec {
+  margin-bottom: 24px;
+}
+
+.doc-sec:last-child {
+  margin-bottom: 0;
+}
+
+.doc-sec-title {
+  margin: 0 0 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--brd);
+  color: var(--acc-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.doc-p {
+  margin: 0;
+}
+
+.doc-exp {
+  margin-bottom: 16px;
+}
+
+.doc-exp:last-child {
+  margin-bottom: 0;
+}
+
+.doc-exp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.doc-exp-head strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.doc-dates {
+  color: var(--mut);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.doc-co {
+  display: block;
+  margin-top: 1px;
+  color: var(--acc-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.doc-exp-text {
+  margin-top: 6px;
+  color: #4a463f;
+}
+
+.doc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-list li {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--brd-soft);
+}
+
+.doc-list li:last-child {
+  border-bottom: 0;
+}
+
 .cv-preview {
   width: 100%;
   height: 620px;
@@ -1835,6 +1987,28 @@ tbody tr:hover td {
   .sec-nav-title {
     width: 100%;
     padding-bottom: 4px;
+  }
+}
+
+@media (max-width: 720px) {
+  .doc {
+    padding: 32px 26px;
+  }
+
+  .doc-cols {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .doc-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .doc-contact {
+    align-items: flex-start;
+    text-align: left;
   }
 }
 

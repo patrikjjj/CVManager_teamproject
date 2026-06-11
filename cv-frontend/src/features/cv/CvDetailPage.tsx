@@ -4,7 +4,6 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { Icon } from '../../components/Icon';
-import { AiActionPanel } from '../ai/AiActionPanel';
 import { Cv, CvContent, archiveCv, deleteCv, getCv, restoreCv } from './cvApi';
 
 export function CvDetailPage() {
@@ -57,11 +56,11 @@ export function CvDetailPage() {
   if (!cv) return <LoadingState />;
 
   return (
-    <section className="page-section">
+    <section className="page-section preview-section">
       <header className="page-header">
         <div>
           <div className="crumbs">
-            <Link to="/">My CVs</Link>
+            <Link to="/">CVs</Link>
             <Icon name="chevR" size={11} strokeWidth={2.2} />
             <span>{cv.title}</span>
           </div>
@@ -92,112 +91,140 @@ export function CvDetailPage() {
 
       {actionError ? <ErrorMessage message={actionError} /> : null}
 
-      <div className="detail-grid">
-        <div className="panel">
-          <div className="panel-header">
-            <h3>CV Content</h3>
-          </div>
-          <CvContentView content={cv.content} />
-        </div>
-        <AiActionPanel cvId={cv.id} />
+      <div className="preview-stage">
+        <CvDocument title={cv.title} content={cv.content} />
       </div>
     </section>
   );
 }
 
-function CvContentView({ content }: { content?: CvContent }) {
-  if (!content) {
-    return <p className="muted">No content yet. Click Edit to add details.</p>;
+function joinParts(parts: (string | number | undefined)[], separator = ' – ') {
+  return parts.filter((part) => part !== undefined && part !== '' && part !== null).join(separator);
+}
+
+function CvDocument({ title, content }: { title: string; content?: CvContent }) {
+  const pd = content?.personalDetails ?? {};
+  const summary = content?.summary?.trim();
+  const work = content?.workExperience ?? [];
+  const education = content?.education ?? [];
+  const skills = content?.skills ?? [];
+  const languages = content?.languages ?? [];
+  const links = content?.links ?? [];
+
+  const hasMain = Boolean(summary) || work.length > 0 || education.length > 0;
+  const hasSide = skills.length > 0 || languages.length > 0 || links.length > 0;
+  const isEmpty = !hasMain && !hasSide && !pd.fullName && !pd.email && !pd.phone && !pd.location;
+
+  if (isEmpty) {
+    return (
+      <div className="doc doc-empty">
+        <p className="empty-state-title">This CV is empty</p>
+        <p className="muted">Open the editor to add your details, experience, and skills.</p>
+      </div>
+    );
   }
 
-  const { personalDetails: pd, summary, education, workExperience, skills, languages, links } = content;
-
   return (
-    <div className="cv-content">
-      {pd && (pd.fullName || pd.email || pd.phone || pd.location) && (
-        <section>
-          <h4>Personal Details</h4>
-          {pd.fullName && <p><strong>{pd.fullName}</strong></p>}
-          {pd.email && <p>{pd.email}</p>}
-          {pd.phone && <p>{pd.phone}</p>}
-          {pd.location && <p>{pd.location}</p>}
-        </section>
-      )}
+    <article className="doc">
+      <header className="doc-head">
+        <div>
+          <h1 className="doc-name">{pd.fullName || title}</h1>
+          {pd.fullName ? <span className="doc-role">{title}</span> : null}
+        </div>
+        <div className="doc-contact">
+          {pd.email ? <span>{pd.email}</span> : null}
+          {pd.phone ? <span>{pd.phone}</span> : null}
+          {pd.location ? <span>{pd.location}</span> : null}
+        </div>
+      </header>
 
-      {summary && (
-        <section>
-          <h4>Summary</h4>
-          <p>{summary}</p>
-        </section>
-      )}
+      <div className={hasSide ? 'doc-cols' : 'doc-cols single'}>
+        <div className="doc-main">
+          {summary ? (
+            <DocSection title="Summary">
+              <p className="doc-p">{summary}</p>
+            </DocSection>
+          ) : null}
 
-      {education && education.length > 0 && (
-        <section>
-          <h4>Education</h4>
-          {education.map((e, i) => (
-            <div key={i} className="cv-entry">
-              <strong>{[e.degree, e.field].filter(Boolean).join(' – ')}</strong>
-              {e.institution && <span> at {e.institution}</span>}
-              {(e.startYear || e.endYear) && (
-                <span className="muted"> ({[e.startYear, e.endYear].filter(Boolean).join('–')})</span>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
+          {work.length > 0 ? (
+            <DocSection title="Work experience">
+              {work.map((w, i) => (
+                <div className="doc-exp" key={i}>
+                  <div className="doc-exp-head">
+                    <strong>{w.title || 'Role'}</strong>
+                    <span className="doc-dates">{joinParts([w.startDate, w.endDate])}</span>
+                  </div>
+                  {w.employer ? <span className="doc-co">{w.employer}</span> : null}
+                  {w.description ? <p className="doc-p doc-exp-text">{w.description}</p> : null}
+                </div>
+              ))}
+            </DocSection>
+          ) : null}
 
-      {workExperience && workExperience.length > 0 && (
-        <section>
-          <h4>Work Experience</h4>
-          {workExperience.map((w, i) => (
-            <div key={i} className="cv-entry">
-              <strong>{w.title}</strong>
-              {w.employer && <span> at {w.employer}</span>}
-              {(w.startDate || w.endDate) && (
-                <span className="muted"> ({[w.startDate, w.endDate].filter(Boolean).join(' – ')})</span>
-              )}
-              {w.description && <p>{w.description}</p>}
-            </div>
-          ))}
-        </section>
-      )}
+          {education.length > 0 ? (
+            <DocSection title="Education">
+              {education.map((e, i) => (
+                <div className="doc-exp" key={i}>
+                  <div className="doc-exp-head">
+                    <strong>{joinParts([e.degree, e.field]) || 'Studies'}</strong>
+                    <span className="doc-dates">{joinParts([e.startYear, e.endYear], '–')}</span>
+                  </div>
+                  {e.institution ? <span className="doc-co">{e.institution}</span> : null}
+                </div>
+              ))}
+            </DocSection>
+          ) : null}
+        </div>
 
-      {skills && skills.length > 0 && (
-        <section>
-          <h4>Skills</h4>
-          <ul style={{ paddingLeft: 0, listStylePosition: 'inside' }}>
-            {skills.map((s, i) => (
-              <li key={i}>{s.name}{s.level ? ` — ${s.level}` : ''}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+        {hasSide ? (
+          <aside className="doc-side">
+            {skills.length > 0 ? (
+              <DocSection title="Skills">
+                <ul className="doc-list">
+                  {skills.map((s, i) => (
+                    <li key={i}>{s.name}{s.level ? ` — ${s.level}` : ''}</li>
+                  ))}
+                </ul>
+              </DocSection>
+            ) : null}
 
-      {languages && languages.length > 0 && (
-        <section>
-          <h4>Languages</h4>
-          <ul style={{ paddingLeft: 0, listStylePosition: 'inside' }}>
-            {languages.map((l, i) => (
-              <li key={i}>{l.name}{l.proficiency ? ` — ${l.proficiency}` : ''}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+            {languages.length > 0 ? (
+              <DocSection title="Languages">
+                <ul className="doc-list">
+                  {languages.map((l, i) => (
+                    <li key={i}>{l.name}{l.proficiency ? ` — ${l.proficiency}` : ''}</li>
+                  ))}
+                </ul>
+              </DocSection>
+            ) : null}
 
-      {links && links.length > 0 && (
-        <section>
-          <h4>Links</h4>
-          <ul style={{ paddingLeft: 0, listStylePosition: 'inside' }}>
-            {links.map((l, i) => (
-              <li key={i}>
-                {l.url
-                  ? <a href={l.url} target="_blank" rel="noopener noreferrer">{l.label || l.url}</a>
-                  : l.label}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
+            {links.length > 0 ? (
+              <DocSection title="Links">
+                <ul className="doc-list">
+                  {links.map((l, i) => (
+                    <li key={i}>
+                      {l.url ? (
+                        <a href={l.url} target="_blank" rel="noopener noreferrer">{l.label || l.url}</a>
+                      ) : (
+                        l.label
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </DocSection>
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function DocSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="doc-sec">
+      <h3 className="doc-sec-title">{title}</h3>
+      {children}
+    </section>
   );
 }

@@ -1861,6 +1861,7 @@ tbody tr:hover td {
   display: flex;
   align-items: center;
   gap: 9px;
+  min-height: 40px;
   padding: 8px 10px;
   border: 0;
   border-radius: 8px;
@@ -1871,6 +1872,11 @@ tbody tr:hover td {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+
+.menu-item:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
 }
 
 .menu-item svg {
@@ -1905,6 +1911,12 @@ tbody tr:hover td {
   align-items: flex-start;
   justify-content: space-between;
   margin-bottom: 14px;
+}
+
+/* Slightly larger tap target for the card action menu. */
+.cv-card-top .icon-button.sm {
+  width: 34px;
+  height: 34px;
 }
 
 .cv-doc-ic {
@@ -2577,8 +2589,29 @@ tbody tr:hover td {
     align-items: stretch;
   }
 
+  /* Toolbar stacks: search on its own row, then segmented control + sort share a row. */
+  .list-search {
+    order: -1;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .list-toolbar .segmented {
+    flex: 1;
+  }
+
+  .list-toolbar .segment {
+    flex: 1;
+  }
+
   .list-toolbar .sort-control {
-    width: 100%;
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .list-toolbar .sort-control select {
+    flex: 1;
+    min-width: 0;
   }
 
   .set-row {

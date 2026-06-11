@@ -12,7 +12,7 @@ import { getCurrentUser } from '../auth/authStore';
 import { createCv, Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 
 function duplicateTitle(title: string, existingTitles: string[]) {
   const baseTitle = title.replace(/\s\(\d+\)$/u, '').trim() || 'Untitled CV';
@@ -153,8 +153,15 @@ export function CvListPage() {
   useEffect(() => {
     if (openMenu === null) return;
     const close = () => setOpenMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenu(null);
+    };
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [openMenu]);
 
   // Surface a one-off notice handed over from another page (e.g. delete-from-detail),

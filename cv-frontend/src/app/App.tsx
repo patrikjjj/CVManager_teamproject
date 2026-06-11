@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getCurrentSession, logoutSession } from '../features/auth/authApi';
 import { AUTH_CHANGED_EVENT, clearCurrentUser, getCurrentUser, logout, saveCurrentUser } from '../features/auth/authStore';
 import { Roles } from '../features/auth/roles';
 import { LoadingState } from '../components/LoadingState';
 import { Icon } from '../components/Icon';
 import { APP_SETTINGS_CHANGED_EVENT, DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from './settingsApi';
-
-const navItems = [
-  { to: '/', label: 'CVs', icon: 'doc' as const, adminOnly: false },
-  { to: '/upload', label: 'New CV', icon: 'plus' as const, adminOnly: false },
-  { to: '/admin/users', label: 'Users', icon: 'users' as const, adminOnly: true },
-  { to: '/admin/settings', label: 'Settings', icon: 'settings' as const, adminOnly: true }
-];
 
 function initialsFor(email: string) {
   const name = email.split('@')[0] ?? '';
@@ -23,6 +16,7 @@ function initialsFor(email: string) {
 
 export function App() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(getCurrentUser());
   const [isBootstrapping, setIsBootstrapping] = useState(!getCurrentUser());
   const [runtimeSettings, setRuntimeSettings] = useState(DEFAULT_RUNTIME_SETTINGS);
@@ -103,9 +97,8 @@ export function App() {
     return <LoadingState />;
   }
 
-  const visibleNavItems = user
-    ? navItems.filter((item) => !item.adminOnly || user.roles?.includes(Roles.Admin))
-    : [];
+  const isAdmin = Boolean(user?.roles?.includes(Roles.Admin));
+  const adminActive = location.pathname.startsWith('/admin');
 
   return (
     <div className="app-shell">
@@ -119,17 +112,27 @@ export function App() {
         </div>
 
         <nav className="nav-list" aria-label="Main navigation">
-          {visibleNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-            >
-              <Icon name={item.icon} size={17} />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {user ? (
+            <>
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+              >
+                <Icon name="doc" size={17} />
+                <span>{isAdmin ? 'CVs' : 'My CVs'}</span>
+              </NavLink>
+              {isAdmin ? (
+                <NavLink
+                  to="/admin/users"
+                  className={() => (adminActive ? 'nav-link active' : 'nav-link')}
+                >
+                  <Icon name="users" size={17} />
+                  <span>Admin panel</span>
+                </NavLink>
+              ) : null}
+            </>
+          ) : null}
         </nav>
 
         <div className="sidebar-footer">

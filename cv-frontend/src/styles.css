@@ -960,8 +960,8 @@ tbody tr:hover td {
   flex-direction: column;
   gap: 40px;
   padding: 44px 52px;
-  border-right: 1px solid var(--brd);
-  background: linear-gradient(160deg, var(--acc-soft), #f4f1ea);
+  border-right: 1px solid var(--acc-mid);
+  background: linear-gradient(165deg, #eef2fc 0%, #dbe4f8 55%, #cdd9f3 100%);
 }
 
 .auth-aside .brand {

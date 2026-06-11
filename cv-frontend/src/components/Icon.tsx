@@ -68,6 +68,19 @@ const paths: Record<string, JSX.Element> = {
     </>
   ),
   pen: <path d="M4.5 19.5l4.2-1L19.2 8a1.6 1.6 0 000-2.3l-.9-.9a1.6 1.6 0 00-2.3 0L5.5 15.3z" />,
+  eye: (
+    <>
+      <path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </>
+  ),
+  dots: (
+    <g fill="currentColor" stroke="none">
+      <circle cx="5.5" cy="12" r="1.45" />
+      <circle cx="12" cy="12" r="1.45" />
+      <circle cx="18.5" cy="12" r="1.45" />
+    </g>
+  ),
   user: (
     <>
       <circle cx="12" cy="8" r="3.6" />
@@ -96,7 +109,7 @@ export function Icon({ name, size = 18, strokeWidth = 1.8, className, style }: I
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={style}
+      style={{ display: 'block', flex: 'none', ...style }}
       aria-hidden="true"
     >
       {paths[name]}

@@ -709,7 +709,7 @@ export function CvEditPage() {
   function sectionActions(section: EditableSection) {
     return (
       <div className="section-actions">
-        {aiButton(section)}
+        {aiSectionMap[section] ? aiButton(section) : null}
         {saveButton(section)}
       </div>
     );

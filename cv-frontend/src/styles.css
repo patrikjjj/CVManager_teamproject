@@ -894,10 +894,11 @@ tbody tr:hover td {
 }
 
 .doc {
-  width: 794px;
+  width: var(--paper-w, 794px);
   max-width: 100%;
-  padding: 52px 56px;
-  border-radius: 6px;
+  min-height: var(--paper-h, 1123px);
+  padding: 56px 60px;
+  border-radius: 4px;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(52, 42, 22, 0.08), 0 24px 60px -22px rgba(52, 42, 22, 0.28);
   color: #2a2825;
@@ -909,8 +910,28 @@ tbody tr:hover td {
   display: grid;
   gap: 4px;
   place-items: center;
-  padding: 80px 40px;
+  align-content: center;
   text-align: center;
+}
+
+/* Scaled live preview: the full A4 sheet rendered at a fraction of its size so it
+   fits beside the editor. The frame reserves the scaled height for layout. */
+.cv-paper-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.cv-paper-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--paper-w, 794px);
+  transform-origin: top left;
+}
+
+.cv-paper-canvas .doc {
+  box-shadow: 0 1px 3px rgba(52, 42, 22, 0.1), 0 18px 44px -24px rgba(52, 42, 22, 0.3);
 }
 
 .doc-head {
@@ -2629,7 +2650,8 @@ tbody tr:hover td {
 
 @media (max-width: 720px) {
   .doc {
-    padding: 32px 26px;
+    min-height: auto;
+    padding: 30px 24px;
   }
 
   .doc-cols {

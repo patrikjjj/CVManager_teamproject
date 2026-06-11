@@ -1,6 +1,11 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   CvContent, EducationEntry, LanguageEntry, LinkEntry, PersonalDetails, SkillEntry, WorkEntry
 } from './cvApi';
+
+// A4 paper width at 96dpi. The .doc surface is sized to this; the preview wrapper
+// scales it down to fit narrower columns while keeping the page proportions.
+const A4_WIDTH = 794;
 
 function joinParts(parts: (string | number | undefined)[], separator = ' – ') {
   return parts.filter((part) => part !== undefined && part !== '' && part !== null).join(separator);
@@ -52,6 +57,48 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
         ) : null}
       </div>
     </article>
+  );
+}
+
+/**
+ * Renders the A4 CV document scaled to fit its container width. Used for the live
+ * editor preview, where the full 794px sheet wouldn't fit beside the form. The
+ * sheet keeps its real proportions and grows in height as content is added.
+ */
+export function CvPaperPreview({ title, content }: { title: string; content?: CvContent }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const [frameHeight, setFrameHeight] = useState<number>();
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const canvas = canvasRef.current;
+    if (!frame || !canvas) return;
+
+    const measure = () => {
+      const available = frame.clientWidth;
+      if (!available) return;
+      const nextScale = Math.min(1, available / A4_WIDTH);
+      setScale(nextScale);
+      setFrameHeight(canvas.offsetHeight * nextScale);
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [title, content]);
+
+  return (
+    <div className="cv-paper-frame" ref={frameRef} style={{ height: frameHeight }}>
+      <div className="cv-paper-canvas" ref={canvasRef} style={{ transform: `scale(${scale})` }}>
+        <CvDocument title={title} content={content} />
+      </div>
+    </div>
   );
 }
 

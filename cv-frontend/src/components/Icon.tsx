@@ -53,7 +53,20 @@ const paths: Record<string, JSX.Element> = {
   ),
   chevR: <path d="M9.5 6l6 6-6 6" />,
   chevL: <path d="M14.5 6l-6 6 6 6" />,
+  chevD: <path d="M6.5 9.5l5.5 5.5 5.5-5.5" />,
   check: <path d="M5.5 12.5l4.2 4.2L18.8 7.5" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4.5l3 2" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M5 7h14M10 7V5.5A1.5 1.5 0 0111.5 4h1A1.5 1.5 0 0114 5.5V7" />
+      <path d="M7.5 7l.9 12.5h7.2L16.5 7" />
+    </>
+  ),
   pen: <path d="M4.5 19.5l4.2-1L19.2 8a1.6 1.6 0 000-2.3l-.9-.9a1.6 1.6 0 00-2.3 0L5.5 15.3z" />,
   user: (
     <>

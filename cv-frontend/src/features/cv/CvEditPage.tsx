@@ -1,10 +1,10 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
-import { PageHeader } from '../../components/PageHeader';
+import { Icon } from '../../components/Icon';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
@@ -145,220 +145,299 @@ export function CvEditPage() {
 
   if (loading) return <LoadingState />;
 
+  const basicsDone = Boolean(pd.fullName || pd.email || pd.phone || pd.location);
+  const navSections: { id: string; label: string; done: boolean }[] = [
+    { id: 'sec-basics', label: 'Basics', done: basicsDone },
+    { id: 'sec-summary', label: 'Summary', done: Boolean((content.summary ?? '').trim()) },
+    { id: 'sec-work', label: 'Work experience', done: work.length > 0 },
+    { id: 'sec-education', label: 'Education', done: edu.length > 0 },
+    { id: 'sec-skills', label: 'Skills', done: skills.length > 0 },
+    { id: 'sec-languages', label: 'Languages', done: langs.length > 0 },
+    { id: 'sec-links', label: 'Links', done: links.length > 0 }
+  ];
+
+  function saveButton(section: EditableSection) {
+    if (!isEdit) return null;
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => handleSaveSection(section)}
+        disabled={savingSection === section}
+      >
+        {savingSection === section ? 'Saving…' : 'Save'}
+      </Button>
+    );
+  }
+
+  function feedback(section: EditableSection) {
+    return (
+      <div className="section-feedback">
+        {sectionErrors[section] ? <ErrorMessage message={sectionErrors[section] as string} /> : null}
+        {sectionNotices[section] ? <p className="notice-message">{sectionNotices[section]}</p> : null}
+      </div>
+    );
+  }
+
   return (
-    <section className="page-section narrow">
-      <PageHeader title={isEdit ? 'Edit CV' : 'New CV'} />
-      <form className="form-stack" onSubmit={handleSubmit}>
-
-        {!isEdit && (
-          <FormField label="Title" htmlFor="cv-title">
-            <TextInput id="cv-title" value={title} onChange={e => setTitle(e.target.value)} />
-          </FormField>
-        )}
-
-        <h3>Personal Details</h3>
-        <FormField label="Full name" htmlFor="pd-name">
-          <TextInput id="pd-name" value={pd.fullName ?? ''} onChange={e => setPd({ fullName: e.target.value })} />
-        </FormField>
-        <FormField label="Email" htmlFor="pd-email">
-          <TextInput id="pd-email" value={pd.email ?? ''} onChange={e => setPd({ email: e.target.value })} />
-        </FormField>
-        <FormField label="Phone" htmlFor="pd-phone">
-          <TextInput id="pd-phone" value={pd.phone ?? ''} onChange={e => setPd({ phone: e.target.value })} />
-        </FormField>
-        <FormField label="Location" htmlFor="pd-location">
-          <TextInput id="pd-location" value={pd.location ?? ''} onChange={e => setPd({ location: e.target.value })} />
-        </FormField>
-
-        <div className="panel-header">
-          <h3>Summary</h3>
-          {isEdit ? (
-            <div className="section-actions">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => handleSaveSection('summary')}
-                disabled={savingSection === 'summary'}
-              >
-                {savingSection === 'summary' ? 'Saving...' : 'Save Summary'}
-              </Button>
-            </div>
-          ) : null}
+    <form className="editor-section" onSubmit={handleSubmit}>
+      <header className="editor-head">
+        <div>
+          <div className="crumbs">
+            <Link to="/">My CVs</Link>
+            <Icon name="chevR" size={11} strokeWidth={2.2} />
+            <span>{isEdit ? title || 'CV' : 'New CV'}</span>
+          </div>
+          <h2>{isEdit ? 'Edit CV' : 'Create a new CV'}</h2>
         </div>
-        <textarea
-          className="text-input"
-          rows={4}
-          value={content.summary ?? ''}
-          onChange={e => setContent(c => ({ ...c, summary: e.target.value }))}
-        />
-        {sectionErrors.summary ? <ErrorMessage message={sectionErrors.summary} /> : null}
-        {sectionNotices.summary ? <p className="notice-message">{sectionNotices.summary}</p> : null}
+        <div className="page-actions">
+          <Link className="button secondary" to={isEdit ? `/cvs/${id}` : '/'}>
+            Cancel
+          </Link>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
+          </Button>
+        </div>
+      </header>
 
-        <SectionList
-          title="Education"
-          items={edu}
-          onAdd={() => setEdu(prev => [...prev, {}])}
-          onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
-          headerActions={isEdit ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => handleSaveSection('education')}
-              disabled={savingSection === 'education'}
-            >
-              {savingSection === 'education' ? 'Saving...' : 'Save Education'}
+      <div className="editor-cols">
+        <nav className="sec-nav" aria-label="CV sections">
+          <span className="sec-nav-title">Sections</span>
+          {navSections.map((s) => (
+            <a key={s.id} className="sec-item" href={`#${s.id}`}>
+              <span className={`sec-dot${s.done ? ' done' : ''}`}>
+                {s.done ? <Icon name="check" size={10} strokeWidth={3} /> : null}
+              </span>
+              {s.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="editor-main">
+          <section className="form-card" id="sec-basics">
+            <div className="form-card-head">
+              <h3>Basics</h3>
+            </div>
+            {!isEdit && (
+              <FormField label="CV title" htmlFor="cv-title">
+                <TextInput
+                  id="cv-title"
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
+                  placeholder="e.g. Frontend Developer CV"
+                />
+              </FormField>
+            )}
+            <div className="field-grid" style={{ marginTop: isEdit ? 0 : 14 }}>
+              <div className="full">
+                <FormField label="Full name" htmlFor="pd-name">
+                  <TextInput id="pd-name" value={pd.fullName ?? ''} onChange={e => setPd({ fullName: e.target.value })} />
+                </FormField>
+              </div>
+              <FormField label="Email" htmlFor="pd-email">
+                <TextInput id="pd-email" value={pd.email ?? ''} onChange={e => setPd({ email: e.target.value })} />
+              </FormField>
+              <FormField label="Phone" htmlFor="pd-phone">
+                <TextInput id="pd-phone" value={pd.phone ?? ''} onChange={e => setPd({ phone: e.target.value })} />
+              </FormField>
+              <div className="full">
+                <FormField label="Location" htmlFor="pd-location">
+                  <TextInput id="pd-location" value={pd.location ?? ''} onChange={e => setPd({ location: e.target.value })} />
+                </FormField>
+              </div>
+            </div>
+          </section>
+
+          <section className="form-card" id="sec-summary">
+            <div className="form-card-head">
+              <h3>Summary</h3>
+              {saveButton('summary')}
+            </div>
+            <textarea
+              className="text-input"
+              rows={4}
+              value={content.summary ?? ''}
+              onChange={e => setContent(c => ({ ...c, summary: e.target.value }))}
+              placeholder="2–4 sentences on your experience, core stack, and what you're looking for."
+            />
+            <span className="form-hint">Mention years of experience, core stack, and what you're looking for.</span>
+            {feedback('summary')}
+          </section>
+
+          <RepeatableCard
+            id="sec-work"
+            title="Work experience"
+            items={work}
+            entryLabel="Experience"
+            onAdd={() => setWork(prev => [...prev, {}])}
+            onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
+            headerActions={saveButton('workExperience')}
+            renderItem={(entry, i) => (
+              <>
+                <div className="field-grid">
+                  <FormField label="Title" htmlFor={`work-title-${i}`}>
+                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} />
+                  </FormField>
+                  <FormField label="Employer" htmlFor={`work-employer-${i}`}>
+                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} />
+                  </FormField>
+                  <FormField label="Start date" htmlFor={`work-start-${i}`}>
+                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} />
+                  </FormField>
+                  <FormField label="End date" htmlFor={`work-end-${i}`}>
+                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} />
+                  </FormField>
+                </div>
+                <label className="form-field" htmlFor={`work-desc-${i}`}>
+                  <span>Description</span>
+                  <textarea id={`work-desc-${i}`} className="text-input" rows={2} value={entry.description ?? ''} onChange={e => update(setWork, i, { description: e.target.value })} />
+                </label>
+              </>
+            )}
+          />
+          {feedback('workExperience')}
+
+          <RepeatableCard
+            id="sec-education"
+            title="Education"
+            items={edu}
+            entryLabel="Education"
+            onAdd={() => setEdu(prev => [...prev, {}])}
+            onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
+            headerActions={saveButton('education')}
+            renderItem={(entry, i) => (
+              <>
+                <div className="full">
+                  <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
+                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} />
+                  </FormField>
+                </div>
+                <div className="field-grid">
+                  <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
+                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} />
+                  </FormField>
+                  <FormField label="Field" htmlFor={`edu-field-${i}`}>
+                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} />
+                  </FormField>
+                  <FormField label="Start year" htmlFor={`edu-start-${i}`}>
+                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} />
+                  </FormField>
+                  <FormField label="End year" htmlFor={`edu-end-${i}`}>
+                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} />
+                  </FormField>
+                </div>
+              </>
+            )}
+          />
+          {feedback('education')}
+
+          <RepeatableCard
+            id="sec-skills"
+            title="Skills"
+            items={skills}
+            entryLabel="Skill"
+            onAdd={() => setSkills(prev => [...prev, {}])}
+            onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
+            headerActions={saveButton('skills')}
+            renderItem={(entry, i) => (
+              <div className="field-grid">
+                <FormField label="Skill" htmlFor={`skill-name-${i}`}>
+                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} />
+                </FormField>
+                <FormField label="Level" htmlFor={`skill-level-${i}`}>
+                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} />
+                </FormField>
+              </div>
+            )}
+          />
+          {feedback('skills')}
+
+          <RepeatableCard
+            id="sec-languages"
+            title="Languages"
+            items={langs}
+            entryLabel="Language"
+            onAdd={() => setLangs(prev => [...prev, {}])}
+            onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
+            headerActions={saveButton('languages')}
+            renderItem={(entry, i) => (
+              <div className="field-grid">
+                <FormField label="Language" htmlFor={`lang-name-${i}`}>
+                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} />
+                </FormField>
+                <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
+                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} />
+                </FormField>
+              </div>
+            )}
+          />
+          {feedback('languages')}
+
+          <RepeatableCard
+            id="sec-links"
+            title="Links"
+            items={links}
+            entryLabel="Link"
+            onAdd={() => setLinks(prev => [...prev, {}])}
+            onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
+            headerActions={saveButton('links')}
+            renderItem={(entry, i) => (
+              <div className="field-grid">
+                <FormField label="Label" htmlFor={`link-label-${i}`}>
+                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} />
+                </FormField>
+                <FormField label="URL" htmlFor={`link-url-${i}`}>
+                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} />
+                </FormField>
+              </div>
+            )}
+          />
+          {feedback('links')}
+
+          {error ? <ErrorMessage message={error} /> : null}
+          <div className="page-actions">
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
             </Button>
-          ) : null}
-          renderItem={(entry, i) => (
-            <>
-              <TextInput placeholder="Institution" value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} />
-              <TextInput placeholder="Degree" value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} />
-              <TextInput placeholder="Field" value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} />
-              <TextInput placeholder="Start year" value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: Number(e.target.value) || undefined })} />
-              <TextInput placeholder="End year" value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: Number(e.target.value) || undefined })} />
-            </>
-          )}
-        />
-        {sectionErrors.education ? <ErrorMessage message={sectionErrors.education} /> : null}
-        {sectionNotices.education ? <p className="notice-message">{sectionNotices.education}</p> : null}
-
-        <SectionList
-          title="Work Experience"
-          items={work}
-          onAdd={() => setWork(prev => [...prev, {}])}
-          onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
-          headerActions={isEdit ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => handleSaveSection('workExperience')}
-              disabled={savingSection === 'workExperience'}
-            >
-              {savingSection === 'workExperience' ? 'Saving...' : 'Save Work Experience'}
-            </Button>
-          ) : null}
-          renderItem={(entry, i) => (
-            <>
-              <TextInput placeholder="Employer" value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} />
-              <TextInput placeholder="Title" value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} />
-              <TextInput placeholder="Start date" value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} />
-              <TextInput placeholder="End date" value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} />
-              <textarea className="text-input" placeholder="Description" rows={2} value={entry.description ?? ''} onChange={e => update(setWork, i, { description: e.target.value })} />
-            </>
-          )}
-        />
-        {sectionErrors.workExperience ? <ErrorMessage message={sectionErrors.workExperience} /> : null}
-        {sectionNotices.workExperience ? <p className="notice-message">{sectionNotices.workExperience}</p> : null}
-
-        <SectionList
-          title="Skills"
-          items={skills}
-          onAdd={() => setSkills(prev => [...prev, {}])}
-          onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
-          headerActions={isEdit ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => handleSaveSection('skills')}
-              disabled={savingSection === 'skills'}
-            >
-              {savingSection === 'skills' ? 'Saving...' : 'Save Skills'}
-            </Button>
-          ) : null}
-          renderItem={(entry, i) => (
-            <>
-              <TextInput placeholder="Skill" value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} />
-              <TextInput placeholder="Level" value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} />
-            </>
-          )}
-        />
-        {sectionErrors.skills ? <ErrorMessage message={sectionErrors.skills} /> : null}
-        {sectionNotices.skills ? <p className="notice-message">{sectionNotices.skills}</p> : null}
-
-        <SectionList
-          title="Languages"
-          items={langs}
-          onAdd={() => setLangs(prev => [...prev, {}])}
-          onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
-          headerActions={isEdit ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => handleSaveSection('languages')}
-              disabled={savingSection === 'languages'}
-            >
-              {savingSection === 'languages' ? 'Saving...' : 'Save Languages'}
-            </Button>
-          ) : null}
-          renderItem={(entry, i) => (
-            <>
-              <TextInput placeholder="Language" value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} />
-              <TextInput placeholder="Proficiency" value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} />
-            </>
-          )}
-        />
-        {sectionErrors.languages ? <ErrorMessage message={sectionErrors.languages} /> : null}
-        {sectionNotices.languages ? <p className="notice-message">{sectionNotices.languages}</p> : null}
-
-        <SectionList
-          title="Links"
-          items={links}
-          onAdd={() => setLinks(prev => [...prev, {}])}
-          onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
-          headerActions={isEdit ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => handleSaveSection('links')}
-              disabled={savingSection === 'links'}
-            >
-              {savingSection === 'links' ? 'Saving...' : 'Save Links'}
-            </Button>
-          ) : null}
-          renderItem={(entry, i) => (
-            <>
-              <TextInput placeholder="Label" value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} />
-              <TextInput placeholder="URL" value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} />
-            </>
-          )}
-        />
-        {sectionErrors.links ? <ErrorMessage message={sectionErrors.links} /> : null}
-        {sectionNotices.links ? <p className="notice-message">{sectionNotices.links}</p> : null}
-
-        {error ? <ErrorMessage message={error} /> : null}
-        <Button type="submit" disabled={saving}>
-          {saving ? 'Saving...' : isEdit ? 'Save All Content' : 'Create CV'}
-        </Button>
-      </form>
-    </section>
+          </div>
+        </div>
+      </div>
+    </form>
   );
 }
 
-type SectionListProps<T> = {
+type RepeatableCardProps<T> = {
+  id: string;
   title: string;
+  entryLabel: string;
   items: T[];
   onAdd: () => void;
   onRemove: (i: number) => void;
-  headerActions?: React.ReactNode;
-  renderItem: (item: T, i: number) => React.ReactNode;
+  headerActions?: ReactNode;
+  renderItem: (item: T, i: number) => ReactNode;
 };
 
-function SectionList<T>({ title, items, onAdd, onRemove, headerActions, renderItem }: SectionListProps<T>) {
+function RepeatableCard<T>({ id, title, entryLabel, items, onAdd, onRemove, headerActions, renderItem }: RepeatableCardProps<T>) {
   return (
-    <div>
-      <div className="panel-header">
+    <section className="form-card" id={id}>
+      <div className="form-card-head">
         <h3>{title}</h3>
-        <div className="section-actions">
-          <Button type="button" variant="secondary" onClick={onAdd}>Add</Button>
-          {headerActions}
-        </div>
+        <div className="section-actions">{headerActions}</div>
       </div>
       {items.map((item, i) => (
-        <div key={i} className="entry-row">
+        <div key={i} className="entry-card">
+          <div className="entry-card-head">
+            <strong>{entryLabel} {i + 1}</strong>
+            <button type="button" className="icon-button danger sm" onClick={() => onRemove(i)} title={`Remove ${entryLabel.toLowerCase()}`} aria-label={`Remove ${entryLabel.toLowerCase()}`}>
+              <Icon name="trash" size={15} />
+            </button>
+          </div>
           {renderItem(item, i)}
-          <Button type="button" variant="secondary" onClick={() => onRemove(i)}>Remove</Button>
         </div>
       ))}
-    </div>
+      <button type="button" className="add-entry" onClick={onAdd}>
+        <Icon name="plus" size={15} strokeWidth={2.2} /> Add {entryLabel.toLowerCase()}
+      </button>
+    </section>
   );
 }

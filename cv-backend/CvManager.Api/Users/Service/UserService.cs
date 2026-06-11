@@ -111,6 +111,11 @@ public class UserService
             .Distinct()
             .ToList();
 
+        if (normalizedNames.Contains(AppRoles.Admin))
+        {
+            normalizedNames = new List<string> { AppRoles.Admin };
+        }
+
         if (normalizedNames.Count == 0)
         {
             throw new BadRequestException("At least one role is required", "USER_ROLES_REQUIRED");

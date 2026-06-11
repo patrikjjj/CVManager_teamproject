@@ -139,7 +139,7 @@ export function App() {
               <span className="user-meta">
                 <span>{user.email}</span>
               </span>
-              <button className="link-button" type="button" onClick={handleLogout} title="Log out" style={{ width: 'auto', flex: 'none' }}>
+              <button className="icon-button" type="button" onClick={handleLogout} title="Log out" aria-label="Log out">
                 <Icon name="out" size={16} />
               </button>
             </div>

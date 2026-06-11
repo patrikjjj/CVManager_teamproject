@@ -18,7 +18,7 @@ public class CvMapper
         CvContent? content = null;
         if (!string.IsNullOrWhiteSpace(cv.Content) && cv.Content != "{}")
         {
-            content = JsonSerializer.Deserialize<CvContent>(cv.Content, JsonOptions);
+            content = DeserializeContent(cv.Content);
         }
 
         return new CvResponse(
@@ -35,4 +35,16 @@ public class CvMapper
 
     public string SerializeContent(CvContent content) =>
         JsonSerializer.Serialize(content, JsonOptions);
+
+    public CvContent DeserializeContent(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content) || content == "{}")
+        {
+            return EmptyContent();
+        }
+
+        return JsonSerializer.Deserialize<CvContent>(content, JsonOptions) ?? EmptyContent();
+    }
+
+    private static CvContent EmptyContent() => new(null, null, null, null, null, null, null);
 }

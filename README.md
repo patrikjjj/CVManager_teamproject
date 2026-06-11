@@ -116,12 +116,20 @@ that with `VITE_API_BASE_URL` if needed.
 admin@example.com / admin123
 alice@example.com / user123
 bob@example.com / user123
+charlie@example.com / user123
+dana@example.com / user123
+erin@example.com / user123
+frank@example.com / user123
 ```
+
+The seeded demo dataset contains 7 users total. Each user has 3-5 mock CVs with
+structured editable content, matching the local `cv.maxPerUser = 5` setting.
 
 Demo passwords are stored as password hashes in the database. Migration
 `V3__hash_user_passwords.sql` renames the credential column to `password_hash`
 and replaces the seeded plaintext demo values with ASP.NET Core Identity
-password hashes while keeping the same login passwords shown above.
+password hashes while keeping the same login passwords shown above. Additional
+mock users seeded by later migrations also use hashed demo passwords.
 
 If a local database contains extra users with old plaintext password values,
 those users are not migrated automatically. Reset the local database or update

@@ -5,6 +5,9 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
+import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
+import { improveSummary } from '../ai/aiApi';
+import { AiAssistantRail } from '../ai/AiAssistantRail';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
@@ -52,6 +55,12 @@ export function CvEditPage() {
   const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
   const [error, setError] = useState('');
 
+  const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [aiBusySummary, setAiBusySummary] = useState(false);
+  const [railNotice, setRailNotice] = useState('');
+  const [railError, setRailError] = useState('');
+
   useEffect(() => {
     if (!isEdit) return;
     getCv(id!)
@@ -62,6 +71,15 @@ export function CvEditPage() {
       })
       .catch(() => setError('Could not load CV'));
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    getRuntimeSettings()
+      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
+      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
+      .finally(() => { if (active) setSettingsLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
@@ -125,6 +143,64 @@ export function CvEditPage() {
     }
   }
 
+  async function runImproveSummary() {
+    if (!isEdit || !id) return;
+    setAiBusySummary(true);
+    setSectionErrors(current => ({ ...current, summary: '' }));
+    setSectionNotices(current => ({ ...current, summary: '' }));
+    try {
+      await improveSummary(Number(id));
+      setSectionNotices(current => ({
+        ...current,
+        summary: 'AI suggestion created — open the preview to review it.'
+      }));
+    } catch (ex) {
+      setSectionErrors(current => ({
+        ...current,
+        summary: ex instanceof Error ? ex.message : 'Improve summary failed'
+      }));
+    } finally {
+      setAiBusySummary(false);
+    }
+  }
+
+  function handleSectionAi(section: EditableSection) {
+    setRailNotice('');
+    setRailError('');
+    setSectionErrors(current => ({ ...current, [section]: '' }));
+    setSectionNotices(current => ({ ...current, [section]: '' }));
+
+    if (!aiEnabled) {
+      setSectionNotices(current => ({ ...current, [section]: 'AI actions are disabled by the administrator.' }));
+      return;
+    }
+    if (!isEdit || !id) {
+      setSectionNotices(current => ({ ...current, [section]: 'Save the CV first to use AI on this section.' }));
+      return;
+    }
+    if (section === 'summary') {
+      runImproveSummary();
+    } else {
+      setSectionNotices(current => ({
+        ...current,
+        [section]: `AI suggestions for ${sectionLabels[section]} are coming soon.`
+      }));
+    }
+  }
+
+  function handleRoleEval(role: string) {
+    setRailError('');
+    if (!aiEnabled) {
+      setRailNotice('AI actions are disabled by the administrator.');
+      return;
+    }
+    if (!isEdit || !id) {
+      setRailNotice('Save the CV first to use AI on it.');
+      return;
+    }
+    setRailNotice(`Role-based evaluation for “${role}” is coming soon.`);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -170,7 +246,33 @@ export function CvEditPage() {
     );
   }
 
+  function aiButton(section: EditableSection) {
+    const busy = section === 'summary' && aiBusySummary;
+    return (
+      <Button
+        type="button"
+        variant="soft"
+        className="small"
+        onClick={() => handleSectionAi(section)}
+        disabled={settingsLoading || !aiEnabled || busy}
+        title={!aiEnabled && !settingsLoading ? 'AI actions are disabled by the administrator' : undefined}
+      >
+        <Icon name="spark" size={14} /> {busy ? 'Improving…' : 'Improve with AI'}
+      </Button>
+    );
+  }
+
+  function sectionActions(section: EditableSection) {
+    return (
+      <div className="section-actions">
+        {aiButton(section)}
+        {saveButton(section)}
+      </div>
+    );
+  }
+
   function feedback(section: EditableSection) {
+    if (!sectionErrors[section] && !sectionNotices[section]) return null;
     return (
       <div className="section-feedback">
         {sectionErrors[section] ? <ErrorMessage message={sectionErrors[section] as string} /> : null}
@@ -184,7 +286,7 @@ export function CvEditPage() {
       <header className="editor-head">
         <div>
           <div className="crumbs">
-            <Link to="/">My CVs</Link>
+            <Link to="/">CVs</Link>
             <Icon name="chevR" size={11} strokeWidth={2.2} />
             <span>{isEdit ? title || 'CV' : 'New CV'}</span>
           </div>
@@ -251,7 +353,7 @@ export function CvEditPage() {
           <section className="form-card" id="sec-summary">
             <div className="form-card-head">
               <h3>Summary</h3>
-              {saveButton('summary')}
+              {sectionActions('summary')}
             </div>
             <textarea
               className="text-input"
@@ -271,7 +373,7 @@ export function CvEditPage() {
             entryLabel="Experience"
             onAdd={() => setWork(prev => [...prev, {}])}
             onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={saveButton('workExperience')}
+            headerActions={sectionActions('workExperience')}
             renderItem={(entry, i) => (
               <>
                 <div className="field-grid">
@@ -304,7 +406,7 @@ export function CvEditPage() {
             entryLabel="Education"
             onAdd={() => setEdu(prev => [...prev, {}])}
             onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={saveButton('education')}
+            headerActions={sectionActions('education')}
             renderItem={(entry, i) => (
               <>
                 <div className="full">
@@ -338,7 +440,7 @@ export function CvEditPage() {
             entryLabel="Skill"
             onAdd={() => setSkills(prev => [...prev, {}])}
             onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={saveButton('skills')}
+            headerActions={sectionActions('skills')}
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Skill" htmlFor={`skill-name-${i}`}>
@@ -359,7 +461,7 @@ export function CvEditPage() {
             entryLabel="Language"
             onAdd={() => setLangs(prev => [...prev, {}])}
             onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={saveButton('languages')}
+            headerActions={sectionActions('languages')}
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Language" htmlFor={`lang-name-${i}`}>
@@ -380,7 +482,7 @@ export function CvEditPage() {
             entryLabel="Link"
             onAdd={() => setLinks(prev => [...prev, {}])}
             onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={saveButton('links')}
+            headerActions={sectionActions('links')}
             renderItem={(entry, i) => (
               <div className="field-grid">
                 <FormField label="Label" htmlFor={`link-label-${i}`}>
@@ -401,6 +503,17 @@ export function CvEditPage() {
             </Button>
           </div>
         </div>
+
+        <AiAssistantRail
+          aiEnabled={aiEnabled}
+          settingsLoading={settingsLoading}
+          canRun={isEdit}
+          summaryRunning={aiBusySummary}
+          notice={railNotice}
+          error={railError}
+          onImproveSummary={() => handleSectionAi('summary')}
+          onEvaluateRole={handleRoleEval}
+        />
       </div>
     </form>
   );
@@ -422,7 +535,7 @@ function RepeatableCard<T>({ id, title, entryLabel, items, onAdd, onRemove, head
     <section className="form-card" id={id}>
       <div className="form-card-head">
         <h3>{title}</h3>
-        <div className="section-actions">{headerActions}</div>
+        {headerActions}
       </div>
       {items.map((item, i) => (
         <div key={i} className="entry-card">

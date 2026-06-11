@@ -1,81 +1,52 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { DEFAULT_RUNTIME_SETTINGS, RuntimeSettings, getRuntimeSettings } from '../../app/settingsApi';
+import { FormEvent, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
-import { improveSummary } from './aiApi';
 
-type AiActionPanelProps = {
-  cvId: number;
+type AiAssistantRailProps = {
+  aiEnabled: boolean;
+  settingsLoading: boolean;
+  /** True once the CV exists (edit mode). AI actions need a saved CV. */
+  canRun: boolean;
+  summaryRunning: boolean;
+  notice: string;
+  error: string;
+  onImproveSummary: () => void;
+  onEvaluateRole: (role: string) => void;
 };
 
-export function AiActionPanel({ cvId }: AiActionPanelProps) {
-  const [runtimeSettings, setRuntimeSettings] = useState<RuntimeSettings>(DEFAULT_RUNTIME_SETTINGS);
-  const [settingsLoading, setSettingsLoading] = useState(true);
+export function AiAssistantRail({
+  aiEnabled,
+  settingsLoading,
+  canRun,
+  summaryRunning,
+  notice,
+  error,
+  onImproveSummary,
+  onEvaluateRole
+}: AiAssistantRailProps) {
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [targetRole, setTargetRole] = useState('');
-  const [summaryRunning, setSummaryRunning] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    setSettingsLoading(true);
-    getRuntimeSettings()
-      .then(setRuntimeSettings)
-      .catch(() => setRuntimeSettings(DEFAULT_RUNTIME_SETTINGS))
-      .finally(() => setSettingsLoading(false));
-  }, [cvId]);
+  const disabled = settingsLoading || !aiEnabled;
 
-  function handleRoleEvaluation(event: FormEvent) {
+  function submitRole(event: FormEvent) {
     event.preventDefault();
-    setError('');
-
-    if (!runtimeSettings.aiEnabled) {
-      setNotice('AI actions are disabled by the administrator.');
-      setRoleModalOpen(false);
-      return;
-    }
-
-    if (!targetRole.trim()) {
-      setNotice('Enter a target role or field first.');
-      return;
-    }
-
-    setNotice('Role fit check is not implemented yet.');
+    if (!targetRole.trim()) return;
+    onEvaluateRole(targetRole.trim());
     setRoleModalOpen(false);
   }
 
-  async function handleImproveSummary() {
-    setError('');
-    setNotice('');
-    if (!runtimeSettings.aiEnabled) {
-      setNotice('AI actions are disabled by the administrator.');
-      return;
-    }
-
-    setSummaryRunning(true);
-    try {
-      await improveSummary(cvId);
-      setNotice('Summary improvement suggestion created.');
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Improve summary failed');
-    } finally {
-      setSummaryRunning(false);
-    }
-  }
-
-  const aiUnavailable = settingsLoading || !runtimeSettings.aiEnabled;
-
   return (
-    <aside className="panel ai-panel">
+    <aside className="panel ai-panel ai-rail">
       <div className="ai-rail-head">
         <span className="ai-badge">
           <Icon name="spark" size={15} strokeWidth={2} />
         </span>
         <div>
           <strong>AI assistant</strong>
-          <span>Pick an action — nothing is applied without your review.</span>
+          <span>Improve the whole CV — nothing changes without your review.</span>
         </div>
       </div>
 
@@ -83,8 +54,8 @@ export function AiActionPanel({ cvId }: AiActionPanelProps) {
         <button
           type="button"
           className="ai-action"
-          onClick={handleImproveSummary}
-          disabled={aiUnavailable || summaryRunning}
+          onClick={onImproveSummary}
+          disabled={disabled || summaryRunning}
         >
           <span className="ai-action-ic">
             <Icon name="pen" size={16} />
@@ -99,12 +70,8 @@ export function AiActionPanel({ cvId }: AiActionPanelProps) {
         <button
           type="button"
           className="ai-action"
-          onClick={() => {
-            setError('');
-            setNotice('');
-            setRoleModalOpen(true);
-          }}
-          disabled={aiUnavailable}
+          onClick={() => setRoleModalOpen(true)}
+          disabled={disabled}
         >
           <span className="ai-action-ic">
             <Icon name="target" size={16} />
@@ -117,15 +84,17 @@ export function AiActionPanel({ cvId }: AiActionPanelProps) {
         </button>
       </div>
 
-      {!settingsLoading && !runtimeSettings.aiEnabled ? (
+      {!settingsLoading && !aiEnabled ? (
         <p className="notice-message">AI actions are disabled by the administrator.</p>
+      ) : !canRun ? (
+        <p className="ai-hint">Save the CV first to run AI on it.</p>
       ) : null}
       {error ? <ErrorMessage message={error} /> : null}
       {notice ? <p className="notice-message">{notice}</p> : null}
 
       <div className="ai-rail-foot">
         <Icon name="shield" size={13} strokeWidth={2} />
-        <span>Suggestions are drafts. You review them before anything changes.</span>
+        <span>Suggestions are drafts. You review them on the CV before anything changes.</span>
       </div>
 
       {roleModalOpen ? (
@@ -146,10 +115,10 @@ export function AiActionPanel({ cvId }: AiActionPanelProps) {
                 <p>Enter the role or field you want this CV evaluated against.</p>
               </div>
             </div>
-            <form className="form-stack" onSubmit={handleRoleEvaluation}>
-              <FormField label="Target role or field" htmlFor={`role-fit-${cvId}`}>
+            <form className="form-stack" onSubmit={submitRole}>
+              <FormField label="Target role or field" htmlFor="ai-role-input">
                 <TextInput
-                  id={`role-fit-${cvId}`}
+                  id="ai-role-input"
                   value={targetRole}
                   onChange={(event) => setTargetRole(event.target.value)}
                   placeholder="e.g. Frontend developer"
@@ -160,7 +129,9 @@ export function AiActionPanel({ cvId }: AiActionPanelProps) {
                 <Button type="button" variant="secondary" onClick={() => setRoleModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit">Evaluate</Button>
+                <Button type="submit" disabled={!targetRole.trim()}>
+                  Evaluate
+                </Button>
               </div>
             </form>
           </div>

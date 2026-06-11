@@ -214,6 +214,15 @@ h4 {
   white-space: nowrap;
 }
 
+.user-meta strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -378,6 +387,12 @@ textarea.text-input {
   width: 18px;
   height: 18px;
   accent-color: var(--acc);
+}
+
+.text-input:disabled {
+  background: var(--brd-soft);
+  color: var(--mut);
+  cursor: not-allowed;
 }
 
 /* ============================================================
@@ -2009,6 +2024,20 @@ tbody tr:hover td {
   text-align: center;
   font-size: 14px;
   font-weight: 700;
+}
+
+.profile-password-group {
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.profile-password-group h3 {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--brd-soft);
+  font-size: 15px;
+  font-weight: 800;
 }
 
 /* ============================================================

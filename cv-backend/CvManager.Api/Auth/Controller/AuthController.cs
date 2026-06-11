@@ -68,6 +68,16 @@ public class AuthController : ControllerBase
         return new LoginResponse(userId, email, displayName, admin, roles);
     }
 
+    [HttpPut("profile")]
+    [Authorize]
+    public async Task<LoginResponse> UpdateProfile([FromBody] UpdateProfileRequest request)
+    {
+        var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
+        var result = _authService.UpdateProfile(userId, request);
+        await SignInAsync(result);
+        return result;
+    }
+
     [HttpPost("logout")]
     [AllowAnonymous]
     public async Task<IActionResult> Logout()

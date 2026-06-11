@@ -10,6 +10,7 @@ import { SettingsPage } from '../features/admin/SettingsPage';
 import { RequireRole } from '../features/auth/RequireRole';
 import { Roles } from '../features/auth/roles';
 import { UsersPage } from '../features/admin/UsersPage';
+import { ProfileSettingsPage } from '../features/auth/ProfileSettingsPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
       { path: 'upload', element: <RequireAuth><CvEditPage /></RequireAuth> },
       { path: 'cvs/:id', element: <RequireAuth><CvDetailPage /></RequireAuth> },
       { path: 'cvs/:id/edit', element: <RequireAuth><CvEditPage /></RequireAuth> },
+      { path: 'profile', element: <RequireAuth><ProfileSettingsPage /></RequireAuth> },
       {
         path: 'admin/settings',
         element: (

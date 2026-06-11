@@ -4,11 +4,20 @@ import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
+import { Icon } from '../../components/Icon';
+import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
-import { CvTable } from './components/CvTable';
 import { Cv, CvSortBy, listCvs, searchCvs, SortDirection } from './cvApi';
 
 const PAGE_SIZE = 10;
+
+const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: SortDirection }[] = [
+  { value: 'updatedAt:desc', label: 'Last edited', sortBy: 'updatedAt', direction: 'desc' },
+  { value: 'updatedAt:asc', label: 'Oldest edited', sortBy: 'updatedAt', direction: 'asc' },
+  { value: 'title:asc', label: 'Title A–Z', sortBy: 'title', direction: 'asc' },
+  { value: 'title:desc', label: 'Title Z–A', sortBy: 'title', direction: 'desc' },
+  { value: 'ownerEmail:asc', label: 'Owner A–Z', sortBy: 'ownerEmail', direction: 'asc' }
+];
 
 export function CvListPage() {
   const currentUser = getCurrentUser();
@@ -93,72 +102,129 @@ export function CvListPage() {
     setArchived(nextArchived);
   }
 
-  function handleSortChange(nextSortBy: CvSortBy) {
+  function handleSortChange(value: string) {
+    const option = sortOptions.find((candidate) => candidate.value === value);
+    if (!option) return;
     setPage(1);
-    if (nextSortBy === sortBy) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-      return;
-    }
-
-    setSortBy(nextSortBy);
-    setSortDirection(nextSortBy === 'updatedAt' ? 'desc' : 'asc');
+    setSortBy(option.sortBy);
+    setSortDirection(option.direction);
   }
 
   const startItem = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalItems);
   const scope = currentUser?.admin ? 'all users' : currentUser?.email ?? 'your account';
+  const activeSort = `${sortBy}:${sortDirection}`;
 
   return (
     <section className="page-section">
       <PageHeader
-        title={archived ? 'Archived CVs' : 'CVs'}
+        title={archived ? 'Archived CVs' : 'My CVs'}
         description={`${archived ? 'Archived' : 'Active'} CVs for ${scope}.`}
-        actions={<Link className="button primary" to="/upload">New CV</Link>}
+        actions={
+          <Link className="button primary" to="/upload">
+            <Icon name="plus" size={16} strokeWidth={2.2} /> New CV
+          </Link>
+        }
       />
 
-      <div className="page-actions">
-        <Button type="button" variant={archived ? 'secondary' : 'primary'} onClick={() => handleArchivedChange(false)}>
-          Active
-        </Button>
-        <Button type="button" variant={archived ? 'primary' : 'secondary'} onClick={() => handleArchivedChange(true)}>
-          Archive
-        </Button>
-      </div>
+      <div className="list-toolbar">
+        <div className="segmented">
+          <button
+            type="button"
+            className={`segment${archived ? '' : ' active'}`}
+            onClick={() => handleArchivedChange(false)}
+          >
+            Active
+          </button>
+          <button
+            type="button"
+            className={`segment${archived ? ' active' : ''}`}
+            onClick={() => handleArchivedChange(true)}
+          >
+            Archived
+          </button>
+        </div>
 
-      <form className="toolbar" onSubmit={handleSearch}>
-        <input
-          className="text-input"
-          placeholder="Search by title or owner"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <Button type="submit" variant="secondary">
-          Search
-        </Button>
-      </form>
+        <form className="search-field list-search" onSubmit={handleSearch}>
+          <Icon name="search" size={16} />
+          <input
+            placeholder="Search by title or owner"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+        </form>
+
+        <label className="sort-control">
+          <span>Sort</span>
+          <select
+            className="text-input"
+            value={activeSort}
+            onChange={(event) => handleSortChange(event.target.value)}
+            aria-label="Sort CVs"
+          >
+            {sortOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {error ? <ErrorMessage message={error} /> : null}
       {loading ? (
         <LoadingState />
+      ) : cvs.length === 0 ? (
+        <div className="empty-state">
+          <p className="empty-state-title">No CVs found</p>
+          <p className="muted">Create a new CV or adjust your search to see results here.</p>
+        </div>
       ) : (
         <>
-          <CvTable
-            cvs={cvs}
-            sortBy={sortBy}
-            sortDirection={sortDirection}
-            onSortChange={handleSortChange}
-          />
+          <div className="cv-grid">
+            {cvs.map((cv) => (
+              <article className="cv-card" key={cv.id}>
+                <div className="cv-card-top">
+                  <span className="cv-doc-ic">
+                    <Icon name="doc" size={20} />
+                  </span>
+                  <span className={`chip ${cv.isArchived ? '' : 'ok'}`}>
+                    {cv.isArchived ? 'Archived' : 'Active'}
+                  </span>
+                </div>
+                <h3>
+                  <Link to={`/cvs/${cv.id}`}>{cv.title}</Link>
+                </h3>
+                <span className="cv-role">{cv.ownerEmail}</span>
+                <div className="cv-card-foot">
+                  <span className="cv-updated">
+                    <Icon name="clock" size={13} strokeWidth={2} /> {formatDateTime(cv.updatedAt)}
+                  </span>
+                  <Link className="cv-open-link" to={`/cvs/${cv.id}`}>
+                    Open <Icon name="chevR" size={13} strokeWidth={2.2} />
+                  </Link>
+                </div>
+              </article>
+            ))}
+
+            <Link className="cv-new" to="/upload">
+              <span className="cv-new-ic">
+                <Icon name="plus" size={20} strokeWidth={2} />
+              </span>
+              <strong>Create a new CV</strong>
+              <span>Start a fresh, structured CV</span>
+            </Link>
+          </div>
+
           <div className="pagination-bar">
             <p className="muted">
               Showing {startItem}-{endItem} of {totalItems}
             </p>
             <div className="page-actions">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
+              <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                 Previous
               </Button>
               <span className="pagination-status">

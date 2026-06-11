@@ -1095,6 +1095,72 @@ tbody tr:hover td {
 }
 
 /* ============================================================
+   List toolbar — segmented control + search + sort
+   ============================================================ */
+
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.list-search {
+  flex: 1;
+  min-width: 220px;
+  padding-right: 4px;
+}
+
+.list-search .button {
+  min-height: 34px;
+  padding: 6px 14px;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: var(--brd-soft);
+}
+
+.segment {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--ink);
+}
+
+.segment.active {
+  background: var(--srf);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.sort-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sort-control select {
+  width: auto;
+  min-width: 150px;
+}
+
+/* ============================================================
    CV list — card grid
    ============================================================ */
 
@@ -1159,9 +1225,18 @@ tbody tr:hover td {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: auto;
   padding-top: 13px;
   border-top: 1px solid var(--brd-soft);
+}
+
+.cv-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--acc-ink);
 }
 
 .cv-updated {

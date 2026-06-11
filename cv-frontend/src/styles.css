@@ -2039,6 +2039,15 @@ tbody tr:hover td {
     grid-template-columns: 1fr;
   }
 
+  .editor-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .list-toolbar .sort-control {
+    width: 100%;
+  }
+
   .set-row {
     flex-direction: column;
     align-items: flex-start;

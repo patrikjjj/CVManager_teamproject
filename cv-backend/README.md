@@ -50,6 +50,21 @@ stored as ASP.NET Core Identity password hashes after
 `V3__hash_user_passwords.sql` runs. The migration converts the seeded demo rows;
 unknown local plaintext users should be reset or manually updated.
 
+Seeded demo accounts:
+
+```text
+admin@example.com / admin123
+alice@example.com / user123
+bob@example.com / user123
+charlie@example.com / user123
+dana@example.com / user123
+erin@example.com / user123
+frank@example.com / user123
+```
+
+The demo database includes 3-5 mock CVs per seeded user, respecting the default
+`cv.maxPerUser = 5` application setting.
+
 CV endpoints:
 
 ```text

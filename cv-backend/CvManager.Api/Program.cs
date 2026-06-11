@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CvManager.Admin.Service;
+using CvManager.Ai;
 using CvManager.Ai.Service;
 using CvManager.Auth.Service;
 using CvManager.Common.Exceptions;
@@ -20,6 +21,11 @@ using Microsoft.Extensions.Options;
 // The original schema uses "timestamp without time zone" columns; keep Npgsql lenient about DateTime kinds.
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
+// Load KEY=VALUE pairs from a repo .env (walking up from the working directory) into environment
+// variables, so a local `dotnet run` picks up settings like Ai__ApiKey without extra tooling.
+// Existing real environment variables always win.
+LoadDotEnvFile();
+
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
@@ -33,6 +39,11 @@ builder.Services.AddDbContext<AppDbContext>(options => options
 builder.Services.Configure<CvStorageOptions>(builder.Configuration.GetSection(CvStorageOptions.SectionName));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<CvStorageOptions>>().Value);
 
+// AI provider configuration (Ai__ApiKey / Ai__BaseUrl / Ai__Model from env or appsettings).
+builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+var aiOptions = builder.Configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AiOptions>>().Value);
+
 // Application services.
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
@@ -43,7 +54,23 @@ builder.Services.AddScoped<AppSettingsService>();
 builder.Services.AddScoped<AdminAccessService>();
 builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();
-builder.Services.AddSingleton<IAiService, MockAiService>();
+// Use the real OpenAI-compatible provider when a key is configured; otherwise fall back to
+// the mock so the feature stays demoable without credentials.
+if (aiOptions.IsConfigured)
+{
+    builder.Services.AddHttpClient<IAiService, OpenAiCompatibleAiService>((sp, client) =>
+    {
+        var options = sp.GetRequiredService<AiOptions>();
+        client.BaseAddress = new Uri(options.BaseUrl);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", options.ApiKey);
+        client.Timeout = TimeSpan.FromSeconds(60);
+    });
+}
+else
+{
+    builder.Services.AddSingleton<IAiService, MockAiService>();
+}
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -98,7 +125,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("frontend", policy => policy
         .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
-        .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         .AllowAnyHeader()
         .AllowCredentials()
         .WithExposedHeaders("Content-Type"));
@@ -120,4 +147,49 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
+// One-line diagnostic so it is obvious at startup whether a real AI key was picked up.
+app.Logger.LogInformation(
+    "AI provider: {Mode} (model {Model})",
+    aiOptions.IsConfigured ? "OpenAI-compatible" : "mock",
+    aiOptions.Model);
+
 app.Run();
+
+static void LoadDotEnvFile()
+{
+    var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+    while (directory != null)
+    {
+        var candidate = Path.Combine(directory.FullName, ".env");
+        if (File.Exists(candidate))
+        {
+            foreach (var rawLine in File.ReadAllLines(candidate))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith('#'))
+                {
+                    continue;
+                }
+
+                var separator = line.IndexOf('=');
+                if (separator <= 0)
+                {
+                    continue;
+                }
+
+                var key = line[..separator].Trim();
+                var value = line[(separator + 1)..].Trim().Trim('"', '\'');
+
+                // Real environment variables take precedence over the .env file.
+                if (Environment.GetEnvironmentVariable(key) == null)
+                {
+                    Environment.SetEnvironmentVariable(key, value);
+                }
+            }
+
+            return;
+        }
+
+        directory = directory.Parent;
+    }
+}

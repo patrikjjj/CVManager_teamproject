@@ -27,10 +27,27 @@ public class AiController : ControllerBase
         return _aiApplicationService.ListSuggestions(cvId, user.Id, user.Admin);
     }
 
-    [HttpPost("improve-summary")]
-    public ActionResult<AiSuggestionResponse> ImproveSummary(long cvId)
+    [HttpPost("improve-section")]
+    public async Task<ActionResult<AiSuggestionResponse>> ImproveSection(long cvId, [FromBody] ImproveSectionRequest request)
     {
         var user = _currentUser.GetRequiredUser();
-        return StatusCode(StatusCodes.Status201Created, _aiApplicationService.ImproveSummary(cvId, user.Id, user.Admin));
+        var suggestion = await _aiApplicationService.ImproveSection(request.Section, cvId, user.Id, user.Admin);
+        return StatusCode(StatusCodes.Status201Created, suggestion);
+    }
+
+    [HttpPost("evaluate-fit")]
+    public async Task<ActionResult<AiSuggestionResponse>> EvaluateFit(long cvId, [FromBody] EvaluateFitRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        var suggestion = await _aiApplicationService.EvaluateFit(request.JobPosition, cvId, user.Id, user.Admin);
+        return StatusCode(StatusCodes.Status201Created, suggestion);
+    }
+
+    [HttpPatch("suggestions/{suggestionId}")]
+    public AiSuggestionResponse UpdateSuggestionStatus(
+        long cvId, long suggestionId, [FromBody] UpdateSuggestionStatusRequest request)
+    {
+        var user = _currentUser.GetRequiredUser();
+        return _aiApplicationService.UpdateSuggestionStatus(cvId, suggestionId, request.Status, user.Id, user.Admin);
     }
 }

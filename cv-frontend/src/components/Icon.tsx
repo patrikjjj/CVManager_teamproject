@@ -74,6 +74,12 @@ const paths: Record<string, JSX.Element> = {
       <circle cx="12" cy="12" r="2.6" />
     </>
   ),
+  copy: (
+    <>
+      <rect x="8" y="8" width="11" height="11" rx="2" />
+      <path d="M5 15.5V6.8A1.8 1.8 0 016.8 5h8.7" />
+    </>
+  ),
   dots: (
     <g fill="currentColor" stroke="none">
       <circle cx="5.5" cy="12" r="1.45" />

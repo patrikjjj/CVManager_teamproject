@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { required } from './validation';
+import { required } from '../../src/lib/validation';
 
 describe('required', () => {
   it('accepts non-empty values', () => {

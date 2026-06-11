@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -12,7 +12,7 @@ import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
 import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent, updateEducationSection, updateLanguagesSection,
+  createCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
   updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 
@@ -71,37 +71,124 @@ const sectionFieldDefs: Partial<Record<EditableSection, FieldDef[]>> = {
   ],
   skills: [
     { key: 'name', label: 'Skill' },
-    { key: 'level', label: 'Experience' }
+    { key: 'level', label: 'Level' }
   ]
 };
 
-const degreeOptions = ['Bachelor', 'Master', 'PhD'];
-const languageOptions = ['Beginner', 'Intermediate', 'Fluent'];
-const currentYear = new Date().getFullYear();
-const yearOptions = Array.from({ length: currentYear + 5 - 1950 + 1 }, (_, index) => String(currentYear + 5 - index));
-const skillYearOptions = Array.from({ length: 51 }, (_, index) => index);
-const skillMonthOptions = Array.from({ length: 12 }, (_, index) => index);
+const AUTOSAVE_DELAY_MS = 1000;
+const DRAFT_TITLE = 'Untitled CV';
 
-function hasText(value: unknown) {
-  return typeof value === 'string' ? value.trim().length > 0 : value !== undefined && value !== null;
+type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'paused' | 'error';
+
+function text(value?: string) {
+  return value?.trim() ?? '';
 }
 
-function allComplete<T>(items: T[], isComplete: (item: T) => boolean) {
-  return items.length > 0 && items.every(isComplete);
+function hasValue(value: unknown) {
+  if (typeof value === 'string') return text(value).length > 0;
+  if (typeof value === 'number') return Number.isFinite(value);
+  return value !== null && value !== undefined;
 }
 
-function formatSkillExperience(years: number, months: number) {
-  const parts = [];
-  if (years > 0) parts.push(`${years} ${years === 1 ? 'year' : 'years'}`);
-  if (months > 0) parts.push(`${months} ${months === 1 ? 'month' : 'months'}`);
-  return parts.join(' ');
+function hasEntryValue(entry: object) {
+  return Object.values(entry as Record<string, unknown>).some(hasValue);
 }
 
-function parseSkillExperience(value?: string) {
-  const text = value ?? '';
-  const years = Number(text.match(/(\d+)\s*years?/i)?.[1] ?? 0);
-  const months = Number(text.match(/(\d+)\s*months?/i)?.[1] ?? 0);
-  return { years, months };
+function compactEntries<T extends object>(entries?: T[]) {
+  return (entries ?? []).filter(hasEntryValue);
+}
+
+function normalizeAutosaveContent(content: CvContent): CvContent {
+  const personalDetails = content.personalDetails;
+  const hasPersonalDetails = Boolean(personalDetails && (
+    text(personalDetails.fullName) ||
+    text(personalDetails.email) ||
+    text(personalDetails.phone) ||
+    text(personalDetails.location)
+  ));
+
+  return {
+    personalDetails: hasPersonalDetails ? personalDetails : undefined,
+    summary: content.summary ?? '',
+    education: compactEntries(content.education),
+    workExperience: compactEntries(content.workExperience),
+    skills: compactEntries(content.skills),
+    languages: compactEntries(content.languages),
+    links: compactEntries(content.links)
+  };
+}
+
+function autosaveContentSnapshot(content: CvContent) {
+  return JSON.stringify(normalizeAutosaveContent(content));
+}
+
+function autosaveTitle(title: string) {
+  return text(title) || DRAFT_TITLE;
+}
+
+function hasDraftInput(title: string, content: CvContent) {
+  const normalized = normalizeAutosaveContent(content);
+  return Boolean(
+    text(title) ||
+    normalized.personalDetails ||
+    text(normalized.summary) ||
+    (normalized.education?.length ?? 0) > 0 ||
+    (normalized.workExperience?.length ?? 0) > 0 ||
+    (normalized.skills?.length ?? 0) > 0 ||
+    (normalized.languages?.length ?? 0) > 0 ||
+    (normalized.links?.length ?? 0) > 0
+  );
+}
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function autosaveValidationMessage(content: CvContent) {
+  const personalDetails = content.personalDetails;
+  if (personalDetails) {
+    if (!text(personalDetails.fullName) || !text(personalDetails.email)) {
+      return 'Full name and email are required before autosave can update basics.';
+    }
+    if (!isValidEmail(text(personalDetails.email))) {
+      return 'Use a valid email address before autosave can update basics.';
+    }
+  }
+
+  if ((content.summary ?? '').length > 5000) {
+    return 'Summary must be 5000 characters or fewer before autosave can run.';
+  }
+
+  if (content.education?.some(entry => !text(entry.institution) || !text(entry.degree) || !text(entry.field))) {
+    return 'Complete institution, degree, and field before autosave can update education.';
+  }
+
+  if (content.workExperience?.some(entry => !text(entry.employer) || !text(entry.title))) {
+    return 'Complete employer and title before autosave can update work experience.';
+  }
+
+  if (content.skills?.some(entry => !text(entry.name))) {
+    return 'Complete each skill name before autosave can update skills.';
+  }
+
+  if (content.languages?.some(entry => !text(entry.name))) {
+    return 'Complete each language name before autosave can update languages.';
+  }
+
+  if (content.links?.some(entry => !text(entry.label) || !text(entry.url) || !isHttpUrl(text(entry.url)))) {
+    return 'Complete each link with a label and http or https URL before autosave can update links.';
+  }
+
+  return '';
 }
 
 export function CvEditPage() {
@@ -114,11 +201,15 @@ export function CvEditPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
+  const [persistedCvId, setPersistedCvId] = useState<string | null>(id ?? null);
+  const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
+  const [autosaveMessage, setAutosaveMessage] = useState('');
   const [sectionErrors, setSectionErrors] = useState<Partial<Record<EditableSection, string>>>({});
   const [sectionNotices, setSectionNotices] = useState<Partial<Record<EditableSection, string>>>({});
   const [error, setError] = useState('');
 
-  const { aiEnabled, settingsLoading } = useRuntimeAiEnabled();
+  const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
   const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
   const [improveModalSection, setImproveModalSection] = useState<EditableSection | ''>('');
@@ -129,16 +220,155 @@ export function CvEditPage() {
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
 
+  const lastSavedTitleRef = useRef('');
+  const lastSavedContentRef = useRef(autosaveContentSnapshot(emptyContent()));
+  const autosaveInFlightRef = useRef(false);
+  const autosaveQueuedRef = useRef(false);
+  const latestDraftRef = useRef({
+    cvId: id ?? null,
+    title: '',
+    content: emptyContent()
+  });
+  const currentCvId = persistedCvId ?? id ?? '';
+
   useEffect(() => {
-    if (!isEdit) return;
+    if (!isEdit) {
+      setTitle('');
+      setContent(emptyContent());
+      setLoading(false);
+      setPersistedCvId(null);
+      lastSavedTitleRef.current = '';
+      lastSavedContentRef.current = autosaveContentSnapshot(emptyContent());
+      setAutosaveStatus('idle');
+      setAutosaveMessage('');
+      return;
+    }
+
     getCv(id!)
       .then(cv => {
+        const loadedContent = { ...emptyContent(), ...cv.content };
         setTitle(cv.title);
-        setContent({ ...emptyContent(), ...cv.content });
+        setContent(loadedContent);
+        setPersistedCvId(String(cv.id));
+        lastSavedTitleRef.current = cv.title;
+        lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
+        setAutosaveStatus('saved');
+        setAutosaveMessage('Saved');
         setLoading(false);
       })
-      .catch(() => setError('Could not load CV'));
+      .catch(() => {
+        setError('Could not load CV');
+        setLoading(false);
+      });
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    getRuntimeSettings()
+      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
+      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
+      .finally(() => { if (active) setSettingsLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    latestDraftRef.current = { cvId: currentCvId || null, title, content };
+  }, [currentCvId, title, content]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!currentCvId && !hasDraftInput(title, content)) {
+      setAutosaveStatus('idle');
+      setAutosaveMessage('');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void runAutosave();
+    }, AUTOSAVE_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [currentCvId, title, content, loading]);
+
+  async function runAutosave() {
+    if (autosaveInFlightRef.current) {
+      autosaveQueuedRef.current = true;
+      return;
+    }
+
+    autosaveInFlightRef.current = true;
+
+    try {
+      const draft = latestDraftRef.current;
+      if (!draft.cvId && !hasDraftInput(draft.title, draft.content)) {
+        setAutosaveStatus('idle');
+        setAutosaveMessage('');
+        return;
+      }
+
+      const titleToSave = autosaveTitle(draft.title);
+      if (titleToSave.length > 255) {
+        setAutosaveStatus('paused');
+        setAutosaveMessage('Title must be 255 characters or fewer before autosave can run.');
+        return;
+      }
+
+      let targetCvId = draft.cvId;
+      const normalizedContent = normalizeAutosaveContent(draft.content);
+      const contentSnapshot = JSON.stringify(normalizedContent);
+      const titleChanged = titleToSave !== lastSavedTitleRef.current;
+      const contentChanged = contentSnapshot !== lastSavedContentRef.current;
+
+      if (!targetCvId) {
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        const created = await createCv({ title: titleToSave });
+        targetCvId = String(created.id);
+        latestDraftRef.current.cvId = targetCvId;
+        setPersistedCvId(targetCvId);
+        lastSavedTitleRef.current = created.title;
+        if (!text(draft.title)) {
+          setTitle(created.title);
+        }
+      } else if (titleChanged) {
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        const updated = await updateCvTitle(targetCvId, titleToSave);
+        lastSavedTitleRef.current = updated.title;
+        if (!text(draft.title)) {
+          setTitle(updated.title);
+        }
+      }
+
+      if (contentChanged) {
+        const validationMessage = autosaveValidationMessage(normalizedContent);
+        if (validationMessage) {
+          setAutosaveStatus('paused');
+          setAutosaveMessage(validationMessage);
+          return;
+        }
+
+        setAutosaveStatus('saving');
+        setAutosaveMessage('Saving...');
+        await updateCvContent(targetCvId, normalizedContent);
+        lastSavedContentRef.current = contentSnapshot;
+      }
+
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Saved');
+    } catch (ex) {
+      setAutosaveStatus('error');
+      setAutosaveMessage(ex instanceof Error ? ex.message : 'Autosave failed');
+    } finally {
+      autosaveInFlightRef.current = false;
+      if (autosaveQueuedRef.current) {
+        autosaveQueuedRef.current = false;
+        window.setTimeout(() => {
+          void runAutosave();
+        }, AUTOSAVE_DELAY_MS);
+      }
+    }
+  }
 
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
@@ -164,16 +394,17 @@ export function CvEditPage() {
   const setLinks = (fn: React.SetStateAction<LinkEntry[]>) =>
     setContent(c => ({ ...c, links: typeof fn === 'function' ? fn(c.links ?? []) : fn }));
 
-  function setSkillExperience(index: number, years: number, months: number) {
-    update(setSkills, index, { level: formatSkillExperience(years, months) || undefined });
-  }
-
   function updateContentFromResponse(cv: Cv) {
-    setContent({ ...emptyContent(), ...cv.content });
+    const updatedContent = { ...emptyContent(), ...cv.content };
+    setContent(updatedContent);
+    lastSavedTitleRef.current = cv.title;
+    lastSavedContentRef.current = autosaveContentSnapshot(updatedContent);
+    setAutosaveStatus('saved');
+    setAutosaveMessage('Saved');
   }
 
   async function handleSaveSection(section: EditableSection) {
-    if (!isEdit || !id) return;
+    if (!currentCvId) return;
 
     setSavingSection(section);
     setSectionErrors(current => ({ ...current, [section]: '' }));
@@ -181,17 +412,17 @@ export function CvEditPage() {
     try {
       let updated: Cv;
       if (section === 'summary') {
-        updated = await updateSummarySection(id, content.summary ?? '');
+        updated = await updateSummarySection(currentCvId, content.summary ?? '');
       } else if (section === 'education') {
-        updated = await updateEducationSection(id, edu);
+        updated = await updateEducationSection(currentCvId, edu);
       } else if (section === 'workExperience') {
-        updated = await updateWorkExperienceSection(id, work);
+        updated = await updateWorkExperienceSection(currentCvId, work);
       } else if (section === 'skills') {
-        updated = await updateSkillsSection(id, skills);
+        updated = await updateSkillsSection(currentCvId, skills);
       } else if (section === 'languages') {
-        updated = await updateLanguagesSection(id, langs);
+        updated = await updateLanguagesSection(currentCvId, langs);
       } else {
-        updated = await updateLinksSection(id, links);
+        updated = await updateLinksSection(currentCvId, links);
       }
 
       updateContentFromResponse(updated);
@@ -216,7 +447,7 @@ export function CvEditPage() {
       setSectionNotices(current => ({ ...current, [section]: 'AI actions are disabled by the administrator.' }));
       return;
     }
-    if (!isEdit || !id) {
+    if (!currentCvId) {
       setSectionNotices(current => ({ ...current, [section]: 'Save the CV first to use AI on this section.' }));
       return;
     }
@@ -231,7 +462,7 @@ export function CvEditPage() {
 
     setAiBusySection(section);
     try {
-      const suggestion = await improveSection(Number(id), backendSection);
+      const suggestion = await improveSection(Number(currentCvId), backendSection);
       setSuggestions(current => ({ ...current, [section]: suggestion }));
       // Every AI improvement is reviewed in a preview modal before it touches the form.
       setImproveModalSection(section);
@@ -246,13 +477,13 @@ export function CvEditPage() {
   }
 
   async function acceptSuggestion(section: EditableSection, suggestion: AiSuggestion) {
-    if (!id) return;
+    if (!currentCvId) return;
     setApplyingId(suggestion.id);
     setSectionErrors(current => ({ ...current, [section]: '' }));
     try {
-      await updateSuggestionStatus(Number(id), suggestion.id, 'ACCEPTED');
+      await updateSuggestionStatus(Number(currentCvId), suggestion.id, 'ACCEPTED');
       // The backend overwrote the section; reload the CV so the form reflects it.
-      const cv = await getCv(id);
+      const cv = await getCv(currentCvId);
       updateContentFromResponse(cv);
       setSuggestions(current => ({ ...current, [section]: undefined }));
       setImproveModalSection(current => (current === section ? '' : current));
@@ -268,9 +499,9 @@ export function CvEditPage() {
   }
 
   async function dismissSuggestion(section: EditableSection, suggestion: AiSuggestion) {
-    if (!id) return;
+    if (!currentCvId) return;
     try {
-      await updateSuggestionStatus(Number(id), suggestion.id, 'DISMISSED');
+      await updateSuggestionStatus(Number(currentCvId), suggestion.id, 'DISMISSED');
     } catch {
       // Dismiss is best-effort; drop it from the UI regardless.
     }
@@ -285,14 +516,14 @@ export function CvEditPage() {
       setRailNotice('AI actions are disabled by the administrator.');
       return;
     }
-    if (!isEdit || !id) {
+    if (!currentCvId) {
       setRailNotice('Save the CV first to use AI on it.');
       return;
     }
     setEvalRunning(true);
     setEvaluation(null);
     try {
-      const suggestion = await evaluateFit(Number(id), role);
+      const suggestion = await evaluateFit(Number(currentCvId), role);
       setEvaluation(suggestion);
       setEvalRole(role);
     } catch (ex) {
@@ -307,13 +538,43 @@ export function CvEditPage() {
     setSaving(true);
     setError('');
     try {
-      if (isEdit) {
-        await updateCvContent(id!, content);
-        navigate(`/cvs/${id}`);
-      } else {
-        const cv = await createCv({ title, content });
-        navigate(`/cvs/${cv.id}`);
+      const titleToSave = autosaveTitle(title);
+      if (titleToSave.length > 255) {
+        throw new Error('Title must be 255 characters or fewer.');
       }
+
+      const normalizedContent = normalizeAutosaveContent(content);
+      const validationMessage = autosaveValidationMessage(normalizedContent);
+      if (validationMessage) {
+        throw new Error(validationMessage);
+      }
+
+      let targetCvId = currentCvId;
+      if (!targetCvId) {
+        const cv = await createCv({ title: titleToSave });
+        targetCvId = String(cv.id);
+        setPersistedCvId(targetCvId);
+        lastSavedTitleRef.current = cv.title;
+        if (!text(title)) {
+          setTitle(cv.title);
+        }
+      } else if (titleToSave !== lastSavedTitleRef.current) {
+        const updated = await updateCvTitle(targetCvId, titleToSave);
+        lastSavedTitleRef.current = updated.title;
+        if (!text(title)) {
+          setTitle(updated.title);
+        }
+      }
+
+      const contentSnapshot = JSON.stringify(normalizedContent);
+      if (contentSnapshot !== lastSavedContentRef.current) {
+        await updateCvContent(targetCvId, normalizedContent);
+        lastSavedContentRef.current = contentSnapshot;
+      }
+
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Saved');
+      navigate(`/cvs/${targetCvId}`);
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : 'Save failed');
       setSaving(false);
@@ -322,26 +583,19 @@ export function CvEditPage() {
 
   if (loading) return <LoadingState />;
 
-  const basicsDone = [pd.fullName, pd.email, pd.phone, pd.location].every(hasText);
-  const workDone = allComplete(work, entry =>
-    [entry.title, entry.employer, entry.startDate, entry.endDate, entry.description].every(hasText));
-  const educationDone = allComplete(edu, entry =>
-    [entry.institution, entry.degree, entry.field, entry.startYear, entry.endYear].every(hasText));
-  const skillsDone = allComplete(skills, entry => [entry.name, entry.level].every(hasText));
-  const languagesDone = allComplete(langs, entry => [entry.name, entry.proficiency].every(hasText));
-  const linksDone = allComplete(links, entry => [entry.label, entry.url].every(hasText));
+  const basicsDone = Boolean(pd.fullName || pd.email || pd.phone || pd.location);
   const navSections: { id: string; label: string; done: boolean }[] = [
     { id: 'sec-basics', label: 'Basics', done: basicsDone },
     { id: 'sec-summary', label: 'Summary', done: Boolean((content.summary ?? '').trim()) },
-    { id: 'sec-work', label: 'Work experience', done: workDone },
-    { id: 'sec-education', label: 'Education', done: educationDone },
-    { id: 'sec-skills', label: 'Skills', done: skillsDone },
-    { id: 'sec-languages', label: 'Languages', done: languagesDone },
-    { id: 'sec-links', label: 'Links', done: linksDone }
+    { id: 'sec-work', label: 'Work experience', done: work.length > 0 },
+    { id: 'sec-education', label: 'Education', done: edu.length > 0 },
+    { id: 'sec-skills', label: 'Skills', done: skills.length > 0 },
+    { id: 'sec-languages', label: 'Languages', done: langs.length > 0 },
+    { id: 'sec-links', label: 'Links', done: links.length > 0 }
   ];
 
   function saveButton(section: EditableSection) {
-    if (!isEdit) return null;
+    if (!currentCvId) return null;
     return (
       <Button
         type="button"
@@ -349,8 +603,20 @@ export function CvEditPage() {
         onClick={() => handleSaveSection(section)}
         disabled={savingSection === section}
       >
-        {savingSection === section ? 'Saving…' : 'Save'}
+        {savingSection === section ? 'Saving...' : 'Save'}
       </Button>
+    );
+  }
+
+  function autosaveIndicator() {
+    if (autosaveStatus === 'idle') return null;
+    const icon = autosaveStatus === 'saved' ? 'check' : 'clock';
+
+    return (
+      <span className={`autosave-status ${autosaveStatus}`} title={autosaveMessage}>
+        <Icon name={icon} size={14} strokeWidth={2.2} />
+        {autosaveMessage}
+      </span>
     );
   }
 
@@ -365,7 +631,7 @@ export function CvEditPage() {
         disabled={settingsLoading || !aiEnabled || busy}
         title={!aiEnabled && !settingsLoading ? 'AI actions are disabled by the administrator' : undefined}
       >
-        <Icon name="spark" size={14} /> {busy ? 'Improving…' : 'Improve with AI'}
+        <Icon name="spark" size={14} /> {busy ? 'Improving...' : 'Improve with AI'}
       </Button>
     );
   }
@@ -432,16 +698,17 @@ export function CvEditPage() {
           <div className="crumbs">
             <Link to="/">CVs</Link>
             <Icon name="chevR" size={11} strokeWidth={2.2} />
-            <span>{isEdit ? title || 'CV' : 'New CV'}</span>
+            <span>{currentCvId ? title || 'CV' : 'New CV'}</span>
           </div>
-          <h2>{isEdit ? 'Edit CV' : 'Create a new CV'}</h2>
+          <h2>{currentCvId ? 'Edit CV' : 'Create a new CV'}</h2>
         </div>
         <div className="page-actions">
-          <Link className="button secondary" to={isEdit ? `/cvs/${id}` : '/'}>
+          {autosaveIndicator()}
+          <Link className="button secondary" to={currentCvId ? `/cvs/${currentCvId}` : '/'}>
             Cancel
           </Link>
           <Button type="submit" disabled={saving}>
-            {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
+            {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
           </Button>
         </div>
       </header>
@@ -464,57 +731,50 @@ export function CvEditPage() {
             <div className="form-card-head">
               <h3>Basics</h3>
             </div>
-            {!isEdit && (
-              <FormField label="CV title" htmlFor="cv-title" required>
-                <TextInput
-                  id="cv-title"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="e.g. Frontend Developer CV"
-                  required
-                />
-              </FormField>
-            )}
-            <div className="field-grid" style={{ marginTop: isEdit ? 0 : 14 }}>
+            <FormField label="CV title" htmlFor="cv-title">
+              <TextInput
+                id="cv-title"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="e.g. Frontend Developer CV"
+              />
+            </FormField>
+            <div className="field-grid" style={{ marginTop: 14 }}>
               <div className="full">
-                <FormField label="Full name" htmlFor="pd-name" required>
+                <FormField label="Full name" htmlFor="pd-name">
                   <TextInput
                     id="pd-name"
                     value={pd.fullName ?? ''}
                     onChange={e => setPd({ fullName: e.target.value })}
                     placeholder="John Smith"
-                    required
                   />
                 </FormField>
               </div>
-              <FormField label="Email" htmlFor="pd-email" required>
+              <FormField label="Email" htmlFor="pd-email">
                 <TextInput
                   id="pd-email"
                   type="email"
                   value={pd.email ?? ''}
                   onChange={e => setPd({ email: e.target.value })}
                   placeholder="name@example.com"
-                  required
                 />
               </FormField>
-              <FormField label="Phone" htmlFor="pd-phone" required>
+              <FormField label="Phone" htmlFor="pd-phone">
                 <TextInput
                   id="pd-phone"
                   type="tel"
                   value={pd.phone ?? ''}
                   onChange={e => setPd({ phone: e.target.value })}
                   placeholder="+1 555 123 4567"
-                  required
                 />
               </FormField>
               <div className="full">
-                <FormField label="Location" htmlFor="pd-location" required>
+                <FormField label="Location" htmlFor="pd-location">
                   <TextInput
                     id="pd-location"
                     value={pd.location ?? ''}
                     onChange={e => setPd({ location: e.target.value })}
                     placeholder="New York, NY"
-                    required
                   />
                 </FormField>
               </div>
@@ -548,38 +808,21 @@ export function CvEditPage() {
             renderItem={(entry, i) => (
               <>
                 <div className="field-grid">
-                  <FormField label="Title" htmlFor={`work-title-${i}`} required>
-                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" required />
+                  <FormField label="Title" htmlFor={`work-title-${i}`}>
+                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
                   </FormField>
-                  <FormField label="Employer" htmlFor={`work-employer-${i}`} required>
-                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." required />
+                  <FormField label="Employer" htmlFor={`work-employer-${i}`}>
+                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
                   </FormField>
-                  <FormField label="Start date" htmlFor={`work-start-${i}`} required>
-                    <TextInput id={`work-start-${i}`} type="month" value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} required />
+                  <FormField label="Start date" htmlFor={`work-start-${i}`}>
+                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
                   </FormField>
-                  <FormField label="End date" htmlFor={`work-end-${i}`} required>
-                    <div className="date-present-control">
-                      <TextInput
-                        id={`work-end-${i}`}
-                        type="month"
-                        value={entry.endDate === 'Present' ? '' : entry.endDate ?? ''}
-                        onChange={e => update(setWork, i, { endDate: e.target.value })}
-                        disabled={entry.endDate === 'Present'}
-                        required={entry.endDate !== 'Present'}
-                      />
-                      <label className="inline-check">
-                        <input
-                          type="checkbox"
-                          checked={entry.endDate === 'Present'}
-                          onChange={e => update(setWork, i, { endDate: e.target.checked ? 'Present' : '' })}
-                        />
-                        Present
-                      </label>
-                    </div>
+                  <FormField label="End date" htmlFor={`work-end-${i}`}>
+                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} placeholder="Present" />
                   </FormField>
                 </div>
                 <label className="form-field" htmlFor={`work-desc-${i}`}>
-                  <span>Description<span className="required-marker" aria-hidden="true">*</span></span>
+                  <span>Description</span>
                   <textarea
                     id={`work-desc-${i}`}
                     className="text-input"
@@ -587,7 +830,6 @@ export function CvEditPage() {
                     value={entry.description ?? ''}
                     onChange={e => update(setWork, i, { description: e.target.value })}
                     placeholder="Built and maintained customer-facing web applications."
-                    required
                   />
                 </label>
               </>
@@ -606,56 +848,22 @@ export function CvEditPage() {
             renderItem={(entry, i) => (
               <>
                 <div className="full">
-                  <FormField label="Institution" htmlFor={`edu-inst-${i}`} required>
-                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" required />
+                  <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
+                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
                   </FormField>
                 </div>
                 <div className="field-grid">
-                  <fieldset className="choice-field">
-                    <legend>Degree<span className="required-marker" aria-hidden="true">*</span></legend>
-                    <div className="radio-row">
-                      {degreeOptions.map(option => (
-                        <label key={option} className="radio-pill">
-                          <input
-                            type="radio"
-                            name={`edu-degree-${i}`}
-                            value={option}
-                            checked={entry.degree === option}
-                            onChange={e => update(setEdu, i, { degree: e.target.value })}
-                            required
-                          />
-                          {option}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  <FormField label="Field" htmlFor={`edu-field-${i}`} required>
-                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" required />
+                  <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
+                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
                   </FormField>
-                  <FormField label="Start year" htmlFor={`edu-start-${i}`} required>
-                    <select
-                      id={`edu-start-${i}`}
-                      className="text-input"
-                      value={entry.startYear ?? ''}
-                      onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })}
-                      required
-                    >
-                      <option value="">Select year</option>
-                      {yearOptions.map(year => <option key={year} value={year}>{year}</option>)}
-                    </select>
+                  <FormField label="Field" htmlFor={`edu-field-${i}`}>
+                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
                   </FormField>
-                  <FormField label="End year" htmlFor={`edu-end-${i}`} required>
-                    <select
-                      id={`edu-end-${i}`}
-                      className="text-input"
-                      value={entry.endYear ?? ''}
-                      onChange={e => update(setEdu, i, { endYear: e.target.value || undefined })}
-                      required
-                    >
-                      <option value="">Select year</option>
-                      <option value="Present">Present</option>
-                      {yearOptions.map(year => <option key={year} value={year}>{year}</option>)}
-                    </select>
+                  <FormField label="Start year" htmlFor={`edu-start-${i}`}>
+                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })} placeholder="2020" />
+                  </FormField>
+                  <FormField label="End year" htmlFor={`edu-end-${i}`}>
+                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: e.target.value || undefined })} placeholder="2024" />
                   </FormField>
                 </div>
               </>
@@ -673,40 +881,12 @@ export function CvEditPage() {
             headerActions={sectionActions('skills')}
             renderItem={(entry, i) => (
               <div className="field-grid">
-                <FormField label="Skill" htmlFor={`skill-name-${i}`} required>
-                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" required />
+                <FormField label="Skill" htmlFor={`skill-name-${i}`}>
+                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
                 </FormField>
-                <fieldset className="choice-field">
-                  <legend>Experience<span className="required-marker" aria-hidden="true">*</span></legend>
-                  <div className="duration-grid">
-                    <select
-                      className="text-input"
-                      value={parseSkillExperience(entry.level).years}
-                      onChange={e => {
-                        const current = parseSkillExperience(entry.level);
-                        setSkillExperience(i, Number(e.target.value), current.months);
-                      }}
-                      required
-                    >
-                      {skillYearOptions.map(year => (
-                        <option key={year} value={year}>{year} {year === 1 ? 'year' : 'years'}</option>
-                      ))}
-                    </select>
-                    <select
-                      className="text-input"
-                      value={parseSkillExperience(entry.level).months}
-                      onChange={e => {
-                        const current = parseSkillExperience(entry.level);
-                        setSkillExperience(i, current.years, Number(e.target.value));
-                      }}
-                      required
-                    >
-                      {skillMonthOptions.map(month => (
-                        <option key={month} value={month}>{month} {month === 1 ? 'month' : 'months'}</option>
-                      ))}
-                    </select>
-                  </div>
-                </fieldset>
+                <FormField label="Level" htmlFor={`skill-level-${i}`}>
+                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
+                </FormField>
               </div>
             )}
           />
@@ -722,27 +902,12 @@ export function CvEditPage() {
             headerActions={sectionActions('languages')}
             renderItem={(entry, i) => (
               <div className="field-grid">
-                <FormField label="Language" htmlFor={`lang-name-${i}`} required>
-                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" required />
+                <FormField label="Language" htmlFor={`lang-name-${i}`}>
+                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
                 </FormField>
-                <fieldset className="choice-field">
-                  <legend>Proficiency<span className="required-marker" aria-hidden="true">*</span></legend>
-                  <div className="radio-row">
-                    {languageOptions.map(option => (
-                      <label key={option} className="radio-pill">
-                        <input
-                          type="radio"
-                          name={`lang-prof-${i}`}
-                          value={option}
-                          checked={entry.proficiency === option}
-                          onChange={e => update(setLangs, i, { proficiency: e.target.value })}
-                          required
-                        />
-                        {option}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
+                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
+                </FormField>
               </div>
             )}
           />
@@ -758,11 +923,11 @@ export function CvEditPage() {
             headerActions={sectionActions('links')}
             renderItem={(entry, i) => (
               <div className="field-grid">
-                <FormField label="Label" htmlFor={`link-label-${i}`} required>
-                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" required />
+                <FormField label="Label" htmlFor={`link-label-${i}`}>
+                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
                 </FormField>
-                <FormField label="URL" htmlFor={`link-url-${i}`} required>
-                  <TextInput id={`link-url-${i}`} type="url" value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" required />
+                <FormField label="URL" htmlFor={`link-url-${i}`}>
+                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
                 </FormField>
               </div>
             )}
@@ -772,7 +937,7 @@ export function CvEditPage() {
           {error ? <ErrorMessage message={error} /> : null}
           <div className="page-actions">
             <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : isEdit ? 'Save all content' : 'Create CV'}
+              {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
             </Button>
           </div>
         </div>
@@ -780,7 +945,7 @@ export function CvEditPage() {
         <AiAssistantRail
           aiEnabled={aiEnabled}
           settingsLoading={settingsLoading}
-          canRun={isEdit}
+          canRun={Boolean(currentCvId)}
           summaryRunning={aiBusySection === 'summary'}
           evalRunning={evalRunning}
           evaluation={evaluation?.suggestedText ?? ''}
@@ -793,15 +958,33 @@ export function CvEditPage() {
         />
       </div>
 
-      <SectionImproveModals
-        section={improveModalSection}
-        suggestions={suggestions}
-        summaryOriginal={content.summary ?? ''}
-        currentEntries={currentEntries}
-        applyingId={applyingId}
-        onAccept={acceptSuggestion}
-        onClose={() => setImproveModalSection('')}
-      />
+      {improveModalSection === 'summary' && suggestions.summary ? (() => {
+        const parsed = parseSummarySuggestion(suggestions.summary.suggestedText);
+        return (
+          <SummaryImproveModal
+            original={content.summary ?? ''}
+            improved={parsed?.summary ?? suggestions.summary.suggestedText}
+            rationale={parsed?.rationale ?? []}
+            applying={applyingId === suggestions.summary.id}
+            onAccept={() => acceptSuggestion('summary', suggestions.summary as AiSuggestion)}
+            onClose={() => setImproveModalSection('')}
+          />
+        );
+      })() : null}
+
+      {improveModalSection && improveModalSection !== 'summary'
+        && suggestions[improveModalSection] && sectionFieldDefs[improveModalSection] ? (
+        <SectionImproveModal
+          sectionLabel={sectionLabels[improveModalSection]}
+          fields={sectionFieldDefs[improveModalSection] as FieldDef[]}
+          before={currentEntries(improveModalSection)}
+          after={parseSectionEntries((suggestions[improveModalSection] as AiSuggestion).suggestedText) ?? []}
+          applying={applyingId === (suggestions[improveModalSection] as AiSuggestion).id}
+          onAccept={() => acceptSuggestion(
+            improveModalSection as EditableSection, suggestions[improveModalSection] as AiSuggestion)}
+          onClose={() => setImproveModalSection('')}
+        />
+      ) : null}
     </form>
   );
 }
@@ -840,190 +1023,4 @@ function RepeatableCard<T>({ id, title, entryLabel, items, onAdd, onRemove, head
       </button>
     </section>
   );
-}
-
-// Loads the runtime "AI enabled" flag once, falling back to the default if the request fails.
-function useRuntimeAiEnabled() {
-  const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
-  const [settingsLoading, setSettingsLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    getRuntimeSettings()
-      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
-      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
-      .finally(() => { if (active) setSettingsLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  return { aiEnabled, settingsLoading };
-}
-
-function WorkFields({ entry, index, onChange }: {
-  entry: WorkEntry;
-  index: number;
-  onChange: (patch: Partial<WorkEntry>) => void;
-}) {
-  return (
-    <>
-      <div className="field-grid">
-        <FormField label="Title" htmlFor={`work-title-${index}`}>
-          <TextInput id={`work-title-${index}`} value={entry.title ?? ''} onChange={e => onChange({ title: e.target.value })} placeholder="Software Engineer" />
-        </FormField>
-        <FormField label="Employer" htmlFor={`work-employer-${index}`}>
-          <TextInput id={`work-employer-${index}`} value={entry.employer ?? ''} onChange={e => onChange({ employer: e.target.value })} placeholder="Acme Inc." />
-        </FormField>
-        <FormField label="Start date" htmlFor={`work-start-${index}`}>
-          <TextInput id={`work-start-${index}`} value={entry.startDate ?? ''} onChange={e => onChange({ startDate: e.target.value })} placeholder="Jan 2022" />
-        </FormField>
-        <FormField label="End date" htmlFor={`work-end-${index}`}>
-          <TextInput id={`work-end-${index}`} value={entry.endDate ?? ''} onChange={e => onChange({ endDate: e.target.value })} placeholder="Present" />
-        </FormField>
-      </div>
-      <label className="form-field" htmlFor={`work-desc-${index}`}>
-        <span>Description</span>
-        <textarea
-          id={`work-desc-${index}`}
-          className="text-input"
-          rows={2}
-          value={entry.description ?? ''}
-          onChange={e => onChange({ description: e.target.value })}
-          placeholder="Built and maintained customer-facing web applications."
-        />
-      </label>
-    </>
-  );
-}
-
-function EducationFields({ entry, index, onChange }: {
-  entry: EducationEntry;
-  index: number;
-  onChange: (patch: Partial<EducationEntry>) => void;
-}) {
-  return (
-    <>
-      <div className="full">
-        <FormField label="Institution" htmlFor={`edu-inst-${index}`}>
-          <TextInput id={`edu-inst-${index}`} value={entry.institution ?? ''} onChange={e => onChange({ institution: e.target.value })} placeholder="University of Example" />
-        </FormField>
-      </div>
-      <div className="field-grid">
-        <FormField label="Degree" htmlFor={`edu-degree-${index}`}>
-          <TextInput id={`edu-degree-${index}`} value={entry.degree ?? ''} onChange={e => onChange({ degree: e.target.value })} placeholder="Bachelor of Science" />
-        </FormField>
-        <FormField label="Field" htmlFor={`edu-field-${index}`}>
-          <TextInput id={`edu-field-${index}`} value={entry.field ?? ''} onChange={e => onChange({ field: e.target.value })} placeholder="Computer Science" />
-        </FormField>
-        <FormField label="Start year" htmlFor={`edu-start-${index}`}>
-          <TextInput id={`edu-start-${index}`} value={entry.startYear ?? ''} onChange={e => onChange({ startYear: e.target.value || undefined })} placeholder="2020" />
-        </FormField>
-        <FormField label="End year" htmlFor={`edu-end-${index}`}>
-          <TextInput id={`edu-end-${index}`} value={entry.endYear ?? ''} onChange={e => onChange({ endYear: e.target.value || undefined })} placeholder="2024" />
-        </FormField>
-      </div>
-    </>
-  );
-}
-
-function SkillFields({ entry, index, onChange }: {
-  entry: SkillEntry;
-  index: number;
-  onChange: (patch: Partial<SkillEntry>) => void;
-}) {
-  return (
-    <div className="field-grid">
-      <FormField label="Skill" htmlFor={`skill-name-${index}`}>
-        <TextInput id={`skill-name-${index}`} value={entry.name ?? ''} onChange={e => onChange({ name: e.target.value })} placeholder="JavaScript" />
-      </FormField>
-      <FormField label="Level" htmlFor={`skill-level-${index}`}>
-        <TextInput id={`skill-level-${index}`} value={entry.level ?? ''} onChange={e => onChange({ level: e.target.value })} placeholder="Advanced" />
-      </FormField>
-    </div>
-  );
-}
-
-function LanguageFields({ entry, index, onChange }: {
-  entry: LanguageEntry;
-  index: number;
-  onChange: (patch: Partial<LanguageEntry>) => void;
-}) {
-  return (
-    <div className="field-grid">
-      <FormField label="Language" htmlFor={`lang-name-${index}`}>
-        <TextInput id={`lang-name-${index}`} value={entry.name ?? ''} onChange={e => onChange({ name: e.target.value })} placeholder="English" />
-      </FormField>
-      <FormField label="Proficiency" htmlFor={`lang-prof-${index}`}>
-        <TextInput id={`lang-prof-${index}`} value={entry.proficiency ?? ''} onChange={e => onChange({ proficiency: e.target.value })} placeholder="Fluent" />
-      </FormField>
-    </div>
-  );
-}
-
-function LinkFields({ entry, index, onChange }: {
-  entry: LinkEntry;
-  index: number;
-  onChange: (patch: Partial<LinkEntry>) => void;
-}) {
-  return (
-    <div className="field-grid">
-      <FormField label="Label" htmlFor={`link-label-${index}`}>
-        <TextInput id={`link-label-${index}`} value={entry.label ?? ''} onChange={e => onChange({ label: e.target.value })} placeholder="LinkedIn" />
-      </FormField>
-      <FormField label="URL" htmlFor={`link-url-${index}`}>
-        <TextInput id={`link-url-${index}`} value={entry.url ?? ''} onChange={e => onChange({ url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
-      </FormField>
-    </div>
-  );
-}
-
-// Renders whichever AI review modal matches the open section: the summary before/after modal,
-// or the structured-entry preview modal for work/education/skills.
-function SectionImproveModals({
-  section,
-  suggestions,
-  summaryOriginal,
-  currentEntries,
-  applyingId,
-  onAccept,
-  onClose
-}: {
-  section: EditableSection | '';
-  suggestions: Partial<Record<EditableSection, AiSuggestion>>;
-  summaryOriginal: string;
-  currentEntries: (section: EditableSection) => Record<string, unknown>[];
-  applyingId: number | null;
-  onAccept: (section: EditableSection, suggestion: AiSuggestion) => void;
-  onClose: () => void;
-}) {
-  if (section === 'summary' && suggestions.summary) {
-    const suggestion = suggestions.summary;
-    const parsed = parseSummarySuggestion(suggestion.suggestedText);
-    return (
-      <SummaryImproveModal
-        original={summaryOriginal}
-        improved={parsed?.summary ?? suggestion.suggestedText}
-        rationale={parsed?.rationale ?? []}
-        applying={applyingId === suggestion.id}
-        onAccept={() => onAccept('summary', suggestion)}
-        onClose={onClose}
-      />
-    );
-  }
-
-  if (section && section !== 'summary' && suggestions[section] && sectionFieldDefs[section]) {
-    const suggestion = suggestions[section] as AiSuggestion;
-    return (
-      <SectionImproveModal
-        sectionLabel={sectionLabels[section]}
-        fields={sectionFieldDefs[section] as FieldDef[]}
-        before={currentEntries(section)}
-        after={parseSectionEntries(suggestion.suggestedText) ?? []}
-        applying={applyingId === suggestion.id}
-        onAccept={() => onAccept(section, suggestion)}
-        onClose={onClose}
-      />
-    );
-  }
-
-  return null;
 }

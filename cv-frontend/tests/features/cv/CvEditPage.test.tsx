@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { CvEditPage } from './CvEditPage';
-import { createCv } from './cvApi';
-import { getRuntimeSettings } from '../../app/settingsApi';
+import { CvEditPage } from '../../../src/features/cv/CvEditPage';
+import { createCv, updateCvContent } from '../../../src/features/cv/cvApi';
+import { getRuntimeSettings } from '../../../src/app/settingsApi';
 
 const mockNavigate = vi.fn();
 let mockParams: Record<string, string | undefined> = {};
@@ -17,7 +17,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
   };
 });
 
-vi.mock('./cvApi', () => ({
+vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: vi.fn(),
   getCv: vi.fn(),
   updateCvContent: vi.fn(),
@@ -29,12 +29,13 @@ vi.mock('./cvApi', () => ({
   updateLinksSection: vi.fn()
 }));
 
-vi.mock('../../app/settingsApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../app/settingsApi')>();
+vi.mock('../../../src/app/settingsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/app/settingsApi')>();
   return { ...actual, getRuntimeSettings: vi.fn() };
 });
 
 const createCvMock = vi.mocked(createCv);
+const updateCvContentMock = vi.mocked(updateCvContent);
 const getRuntimeSettingsMock = vi.mocked(getRuntimeSettings);
 
 function renderEditor() {
@@ -59,13 +60,6 @@ function clickCreate() {
   return act(async () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Create CV' })[0]);
   });
-}
-
-function fillRequiredBasics() {
-  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
-  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } });
-  fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '+372 5550 1000' } });
-  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tallinn' } });
 }
 
 describe('CvEditPage (create flow)', () => {
@@ -104,13 +98,22 @@ describe('CvEditPage (create flow)', () => {
     await waitForSettings();
 
     fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Frontend Developer CV' } });
-    fillRequiredBasics();
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } });
     await clickCreate();
 
     expect(createCvMock).toHaveBeenCalledTimes(1);
-    const payload = createCvMock.mock.calls[0][0];
-    expect(payload.title).toBe('Frontend Developer CV');
-    expect(payload.content?.personalDetails?.fullName).toBe('Alice Doe');
+    expect(createCvMock).toHaveBeenCalledWith({ title: 'Frontend Developer CV' });
+    expect(updateCvContentMock).toHaveBeenCalledTimes(1);
+    expect(updateCvContentMock).toHaveBeenCalledWith(
+      '42',
+      expect.objectContaining({
+        personalDetails: expect.objectContaining({
+          fullName: 'Alice Doe',
+          email: 'alice@example.com'
+        })
+      })
+    );
     expect(mockNavigate).toHaveBeenCalledWith('/cvs/42');
   });
 
@@ -121,7 +124,6 @@ describe('CvEditPage (create flow)', () => {
     await waitForSettings();
 
     fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Anything' } });
-    fillRequiredBasics();
     await clickCreate();
 
     expect(screen.getByText('Title is required')).toBeInTheDocument();

@@ -349,7 +349,42 @@ h4 {
 .page-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.autosave-status {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r-sm);
+  background: var(--srf);
+  color: var(--mut);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.autosave-status.saving {
+  border-color: var(--acc-mid);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+
+.autosave-status.saved {
+  border-color: rgba(43, 126, 84, 0.24);
+  background: rgba(43, 126, 84, 0.1);
+  color: var(--ok);
+}
+
+.autosave-status.paused,
+.autosave-status.error {
+  border-color: var(--danger-soft);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .toolbar,

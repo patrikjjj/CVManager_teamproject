@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
-import { CvListPage } from './CvListPage';
-import { listCvs, searchCvs } from './cvApi';
-import { getCurrentUser } from '../auth/authStore';
+import { CvListPage } from '../../../src/features/cv/CvListPage';
+import { listCvs, searchCvs } from '../../../src/features/cv/cvApi';
+import { getCurrentUser } from '../../../src/features/auth/authStore';
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>();
   return { ...actual, useNavigate: () => vi.fn() };
 });
 
-vi.mock('./cvApi', () => ({
+vi.mock('../../../src/features/cv/cvApi', () => ({
   listCvs: vi.fn(),
   searchCvs: vi.fn(),
   createCv: vi.fn(),
   deleteCv: vi.fn()
 }));
 
-vi.mock('../auth/authStore', () => ({ getCurrentUser: vi.fn() }));
+vi.mock('../../../src/features/auth/authStore', () => ({ getCurrentUser: vi.fn() }));
 
 const listCvsMock = vi.mocked(listCvs);
 const getCurrentUserMock = vi.mocked(getCurrentUser);

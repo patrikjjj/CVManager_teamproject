@@ -184,14 +184,6 @@ h4 {
   flex: none;
 }
 
-.sidebar-footer {
-  display: grid;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--brd-soft);
-}
-
 .user-block {
   display: flex;
   align-items: center;
@@ -260,6 +252,44 @@ h4 {
 
 .main-content {
   padding: 34px 40px;
+}
+
+.main-topbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: calc(100% + 80px);
+  margin: -34px -40px 14px;
+  padding: 8px 30px 8px 40px;
+  border-bottom: 1px solid var(--brd);
+  background: #fff;
+}
+
+.main-topbar .user-block {
+  border-radius: var(--r-sm);
+  background: var(--srf);
+  padding: 2px 4px;
+  gap: 8px;
+}
+
+.main-topbar .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
+.main-topbar .user-meta strong {
+  font-size: 12px;
+}
+
+.main-topbar .user-meta span {
+  font-size: 11px;
+}
+
+.main-topbar .button.small {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
 }
 
 /* ============================================================
@@ -2145,17 +2175,20 @@ tbody tr:hover td {
     gap: 4px;
   }
 
-  .sidebar-footer {
-    width: 100%;
-    margin-top: 0;
-    padding-top: 12px;
-    grid-auto-flow: column;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   .main-content {
     padding: 24px 18px;
+  }
+
+  .main-topbar {
+    width: calc(100% + 36px);
+    margin: -24px -18px 10px;
+    padding: 6px 14px 6px 18px;
+  }
+
+  .main-topbar .user-block {
+    width: 100%;
+    justify-content: space-between;
+    min-width: 0;
   }
 
   .page-header,

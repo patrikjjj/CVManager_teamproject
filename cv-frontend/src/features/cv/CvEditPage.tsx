@@ -915,10 +915,10 @@ function EducationFields({ entry, index, onChange }: {
           <TextInput id={`edu-field-${index}`} value={entry.field ?? ''} onChange={e => onChange({ field: e.target.value })} placeholder="Computer Science" />
         </FormField>
         <FormField label="Start year" htmlFor={`edu-start-${index}`}>
-          <TextInput id={`edu-start-${index}`} value={entry.startYear ?? ''} onChange={e => onChange({ startYear: Number(e.target.value) || undefined })} placeholder="2020" />
+          <TextInput id={`edu-start-${index}`} value={entry.startYear ?? ''} onChange={e => onChange({ startYear: e.target.value || undefined })} placeholder="2020" />
         </FormField>
         <FormField label="End year" htmlFor={`edu-end-${index}`}>
-          <TextInput id={`edu-end-${index}`} value={entry.endYear ?? ''} onChange={e => onChange({ endYear: Number(e.target.value) || undefined })} placeholder="2024" />
+          <TextInput id={`edu-end-${index}`} value={entry.endYear ?? ''} onChange={e => onChange({ endYear: e.target.value || undefined })} placeholder="2024" />
         </FormField>
       </div>
     </>

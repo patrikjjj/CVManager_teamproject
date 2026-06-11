@@ -1,5 +1,6 @@
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { Modal } from '../../components/Modal';
 import { RoleEvaluation } from './aiApi';
 
 type RoleEvaluationModalProps = {
@@ -72,15 +73,8 @@ export function RoleEvaluationModal({ evaluation, rawText, role, onClose }: Role
   const tone = evaluation ? verdictTone(evaluation) : 'warn';
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card eval-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Role evaluation result"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="eval-modal-head">
+    <Modal ariaLabel="Role evaluation result" onClose={onClose} className="eval-modal">
+      <div className="eval-modal-head">
           {evaluation && evaluation.score !== null ? (
             <ScoreRing score={evaluation.score} tone={tone} />
           ) : (
@@ -132,7 +126,6 @@ export function RoleEvaluationModal({ evaluation, rawText, role, onClose }: Role
         <div className="page-actions">
           <Button type="button" onClick={onClose}>Done</Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -220,7 +220,7 @@ public class AiApplicationService
     private sealed record EntriesPayload<T>(List<T>? Entries);
 
     private sealed record EduDto(
-        string? Institution, string? Degree, string? Field, int? StartYear, int? EndYear);
+        string? Institution, string? Degree, string? Field, string? StartYear, string? EndYear);
 
     private sealed record WorkDto(
         string? Title, string? Employer, string? StartDate, string? EndDate, string? Description);
@@ -269,7 +269,7 @@ public class AiApplicationService
         foreach (var entry in education)
         {
             var degree = string.Join(" – ", new[] { entry.Degree, entry.Field }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            var years = string.Join("–", new[] { entry.StartYear?.ToString(), entry.EndYear?.ToString() }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            var years = string.Join("–", new[] { entry.StartYear, entry.EndYear }.Where(part => !string.IsNullOrWhiteSpace(part)));
             builder.Append("- ").Append(degree);
             if (!string.IsNullOrWhiteSpace(entry.Institution))
             {

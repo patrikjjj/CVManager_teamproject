@@ -188,9 +188,9 @@ public class AiActionServiceTests
         dbContext.Users.Add(owner);
 
         var content = new CvContent(
-            new PersonalDetails("Owner Name", "owner@example.com", null, "Tallinn"),
+            new PersonalDetails("Owner Name", "owner@example.com", "555-0100", "Tallinn"),
             "Seasoned engineer with a focus on backend systems.",
-            new List<EducationEntry> { new("University", "BSc", "Computer Science", 2016, 2019) },
+            new List<EducationEntry> { new("University", "Bachelor", "Computer Science", "2016", "2019") },
             new List<WorkEntry> { new("Net Group", "Developer", "2019", "2024", "Built services") },
             new List<SkillEntry> { new("C#", "Advanced") },
             null,

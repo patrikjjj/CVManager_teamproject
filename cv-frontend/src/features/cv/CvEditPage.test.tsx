@@ -61,6 +61,13 @@ function clickCreate() {
   });
 }
 
+function fillRequiredBasics() {
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'alice@example.com' } });
+  fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '+372 5550 1000' } });
+  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Tallinn' } });
+}
+
 describe('CvEditPage (create flow)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,7 +104,7 @@ describe('CvEditPage (create flow)', () => {
     await waitForSettings();
 
     fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Frontend Developer CV' } });
-    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
+    fillRequiredBasics();
     await clickCreate();
 
     expect(createCvMock).toHaveBeenCalledTimes(1);
@@ -114,6 +121,7 @@ describe('CvEditPage (create flow)', () => {
     await waitForSettings();
 
     fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Anything' } });
+    fillRequiredBasics();
     await clickCreate();
 
     expect(screen.getByText('Title is required')).toBeInTheDocument();

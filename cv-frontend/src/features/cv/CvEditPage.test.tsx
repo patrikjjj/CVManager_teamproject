@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CvEditPage } from './CvEditPage';
+import { createCv } from './cvApi';
+import { getRuntimeSettings } from '../../app/settingsApi';
+
+const mockNavigate = vi.fn();
+let mockParams: Record<string, string | undefined> = {};
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>();
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+    useParams: () => mockParams
+  };
+});
+
+vi.mock('./cvApi', () => ({
+  createCv: vi.fn(),
+  getCv: vi.fn(),
+  updateCvContent: vi.fn(),
+  updateSummarySection: vi.fn(),
+  updateEducationSection: vi.fn(),
+  updateWorkExperienceSection: vi.fn(),
+  updateSkillsSection: vi.fn(),
+  updateLanguagesSection: vi.fn(),
+  updateLinksSection: vi.fn()
+}));
+
+vi.mock('../../app/settingsApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../app/settingsApi')>();
+  return { ...actual, getRuntimeSettings: vi.fn() };
+});
+
+const createCvMock = vi.mocked(createCv);
+const getRuntimeSettingsMock = vi.mocked(getRuntimeSettings);
+
+function renderEditor() {
+  return render(
+    <MemoryRouter>
+      <CvEditPage />
+    </MemoryRouter>
+  );
+}
+
+// The editor loads runtime settings on mount; wait for that effect to settle
+// (the AI buttons enable once settings arrive) before driving the form.
+async function waitForSettings() {
+  await waitFor(() =>
+    expect(screen.getAllByRole('button', { name: /Improve with AI/ })[0]).toBeEnabled()
+  );
+}
+
+function clickCreate() {
+  // The submit handler awaits createCv() and updates state afterwards; wrap the
+  // submit in act() so those post-await updates flush before assertions.
+  return act(async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create CV' })[0]);
+  });
+}
+
+describe('CvEditPage (create flow)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockParams = {};
+    getRuntimeSettingsMock.mockResolvedValue({
+      applicationDisplayName: 'CV Manager',
+      aiEnabled: true,
+      maxCvsPerUser: 5
+    });
+  });
+
+  it('renders the create heading and the CV title field', async () => {
+    renderEditor();
+    expect(screen.getByRole('heading', { name: 'Create a new CV' })).toBeInTheDocument();
+    expect(screen.getByLabelText('CV title')).toBeInTheDocument();
+    // Let the async runtime-settings effect settle so it doesn't update state
+    // after the test ends.
+    await waitForSettings();
+  });
+
+  it('creates the CV with the entered title and basics, then navigates to the new CV', async () => {
+    createCvMock.mockResolvedValue({
+      id: 42,
+      ownerUserId: 1,
+      ownerEmail: 'alice@example.com',
+      title: 'Frontend Developer CV',
+      isArchived: false,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      content: {}
+    });
+
+    renderEditor();
+    await waitForSettings();
+
+    fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Frontend Developer CV' } });
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alice Doe' } });
+    await clickCreate();
+
+    expect(createCvMock).toHaveBeenCalledTimes(1);
+    const payload = createCvMock.mock.calls[0][0];
+    expect(payload.title).toBe('Frontend Developer CV');
+    expect(payload.content?.personalDetails?.fullName).toBe('Alice Doe');
+    expect(mockNavigate).toHaveBeenCalledWith('/cvs/42');
+  });
+
+  it('surfaces an error and stays on the page when creation fails', async () => {
+    createCvMock.mockRejectedValue(new Error('Title is required'));
+
+    renderEditor();
+    await waitForSettings();
+
+    fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Anything' } });
+    await clickCreate();
+
+    expect(screen.getByText('Title is required')).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});

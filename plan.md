@@ -1,6 +1,7 @@
-# Historical Plan: Structured CV Content
+# Archived Plan: Structured CV Content
 
-Status: Completed and retained for historical reference.
+Status: Archived and retained for historical reference.
+Archived on: 2026-06-12.
 This file is archived and does not represent the active roadmap.
 
 ## Historical Summary

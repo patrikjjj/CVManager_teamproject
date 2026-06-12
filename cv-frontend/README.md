@@ -7,6 +7,7 @@ React + TypeScript frontend for the educational CV Manager application.
 - Frontend local setup and scripts.
 - Route map and feature structure.
 - Frontend test commands (Vitest).
+- Frontend-only contributor guidance (API contracts are documented in backend README).
 
 ## Run Locally
 
@@ -32,6 +33,13 @@ Override with `VITE_API_BASE_URL`.
 - `npm run test:watch` - run tests in watch mode.
 - `npm run test:coverage` - run tests with coverage (CVM-017).
 
+## Test Setup
+
+- Install dependencies once with `npm install` (or `npm ci` in CI-like runs).
+- Tests run in Vitest with `jsdom` and Testing Library utilities from `tests/setup.ts`.
+- Coverage is collected via the V8 provider (`@vitest/coverage-v8`) through
+  `npm run test:coverage`.
+
 ## Route Overview
 
 Public routes:
@@ -42,7 +50,7 @@ Public routes:
 Authenticated routes:
 
 - `/` - CV list page.
-- `/upload` - create CV with structured content form.
+- `/upload` - create CV with the structured editor shell.
 - `/cvs/:id` - CV detail page.
 - `/cvs/:id/edit` - CV edit page.
 - `/profile` - profile settings.

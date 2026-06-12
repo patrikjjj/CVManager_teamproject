@@ -9,6 +9,14 @@ ASP.NET Core backend for the educational CV Manager application.
 - Data and migrations overview.
 - AI behavior and configuration details.
 
+## Major Features
+
+- Auth uses HTTP-only cookies and role claims for `USER` and `ADMIN` access.
+- CV editing is structured: list, search, create, update, archive, restore, and soft-delete.
+- AI actions create suggestions first and only write back when a user accepts them.
+- Admin settings control runtime behavior such as `application.displayName`, `ai.enabled`, and `cv.maxPerUser`.
+- Admin user management includes role updates, token-usage reporting, and soft-delete.
+
 ## Run Locally
 
 Start PostgreSQL from the repository root:
@@ -40,6 +48,7 @@ GET /api/health
 - `POST /api/auth/register`
 - `GET /api/auth/me`
 - `PUT /api/auth/profile`
+- `DELETE /api/auth/profile`
 - `POST /api/auth/logout`
 
 Authentication uses an HTTP-only cookie (`cv-manager-session`).
@@ -103,12 +112,19 @@ Settings endpoints:
 
 - `GET /api/admin/settings`
 - `PUT /api/admin/settings/{key}`
+- `GET /api/admin/token-usage`
 
 Supported setting keys:
 
 - `application.displayName`
 - `ai.enabled`
 - `cv.maxPerUser`
+
+Token usage endpoint notes:
+
+- Supports optional query filters: `userId`, `actionType`, `model`, `status`,
+  `from`, `to`.
+- Returns aggregate totals and recent matching AI usage records.
 
 User management endpoints:
 
@@ -158,7 +174,12 @@ Current migration files:
 - `V7__repair_cv_content_columns.sql`
 - `V7__soft_delete_users.sql`
 - `V8__drop_legacy_cv_html_upload_column.sql`
+- `V8__ai_token_usage.sql`
 - `V8__enforce_admin_only_roles.sql`
+- `V9__soft_delete_cvs.sql`
+
+The filenames are the migration identity recorded in `schema_history`; several
+version numbers intentionally have multiple files.
 
 ## Project Layout
 

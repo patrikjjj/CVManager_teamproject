@@ -20,9 +20,14 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
   const languages = content?.languages ?? [];
   const links = content?.links ?? [];
 
-  const hasMain = Boolean(summary) || work.length > 0 || education.length > 0;
-  const hasSide = skills.length > 0 || languages.length > 0 || links.length > 0;
-  const isEmpty = !hasMain && !hasSide && !pd.fullName && !pd.email && !pd.phone && !pd.location;
+  const isEmpty =
+    !summary &&
+    work.length === 0 &&
+    education.length === 0 &&
+    skills.length === 0 &&
+    languages.length === 0 &&
+    links.length === 0 &&
+    !pd.fullName && !pd.email && !pd.phone && !pd.location;
 
   if (isEmpty) {
     return (
@@ -33,28 +38,23 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
     );
   }
 
+  // Everything is stacked in one full-width column so each section gets room to
+  // breathe; skills and languages wrap horizontally instead of a cramped rail.
   return (
     <article className="doc">
       <DocHeader title={title} personalDetails={pd} />
 
-      <div className={hasSide ? 'doc-cols' : 'doc-cols single'}>
-        <div className="doc-main">
-          {summary ? (
-            <DocSection title="Summary">
-              <p className="doc-p">{summary}</p>
-            </DocSection>
-          ) : null}
-          {work.length > 0 ? <WorkExperienceSection entries={work} /> : null}
-          {education.length > 0 ? <EducationSection entries={education} /> : null}
-        </div>
-
-        {hasSide ? (
-          <aside className="doc-side">
-            {skills.length > 0 ? <SkillsSection skills={skills} /> : null}
-            {languages.length > 0 ? <LanguagesSection languages={languages} /> : null}
-            {links.length > 0 ? <LinksSection links={links} /> : null}
-          </aside>
+      <div className="doc-body">
+        {summary ? (
+          <DocSection title="Summary">
+            <p className="doc-p">{summary}</p>
+          </DocSection>
         ) : null}
+        {work.length > 0 ? <WorkExperienceSection entries={work} /> : null}
+        {education.length > 0 ? <EducationSection entries={education} /> : null}
+        {skills.length > 0 ? <SkillsSection skills={skills} /> : null}
+        {languages.length > 0 ? <LanguagesSection languages={languages} /> : null}
+        {links.length > 0 ? <LinksSection links={links} /> : null}
       </div>
     </article>
   );
@@ -154,9 +154,12 @@ function EducationSection({ entries }: { entries: EducationEntry[] }) {
 function SkillsSection({ skills }: { skills: SkillEntry[] }) {
   return (
     <DocSection title="Skills">
-      <ul className="doc-list">
+      <ul className="doc-tags">
         {skills.map((s, i) => (
-          <li key={i}>{s.name}{s.level ? ` — ${s.level}` : ''}</li>
+          <li key={i}>
+            {s.name}
+            {s.level ? <span className="doc-tag-meta">{s.level}</span> : null}
+          </li>
         ))}
       </ul>
     </DocSection>
@@ -166,9 +169,12 @@ function SkillsSection({ skills }: { skills: SkillEntry[] }) {
 function LanguagesSection({ languages }: { languages: LanguageEntry[] }) {
   return (
     <DocSection title="Languages">
-      <ul className="doc-list">
+      <ul className="doc-tags">
         {languages.map((l, i) => (
-          <li key={i}>{l.name}{l.proficiency ? ` — ${l.proficiency}` : ''}</li>
+          <li key={i}>
+            {l.name}
+            {l.proficiency ? <span className="doc-tag-meta">{l.proficiency}</span> : null}
+          </li>
         ))}
       </ul>
     </DocSection>
@@ -178,7 +184,7 @@ function LanguagesSection({ languages }: { languages: LanguageEntry[] }) {
 function LinksSection({ links }: { links: LinkEntry[] }) {
   return (
     <DocSection title="Links">
-      <ul className="doc-list">
+      <ul className="doc-links">
         {links.map((l, i) => (
           <li key={i}>
             {l.url ? (

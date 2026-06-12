@@ -82,7 +82,7 @@ describe('CvEditPage (create flow)', () => {
     await waitForSettings();
   });
 
-  it('creates the CV with the entered title and basics, then navigates to the new CV', async () => {
+  it('creates the CV with the entered title and basics, then navigates to edit route', async () => {
     createCvMock.mockResolvedValue({
       id: 42,
       ownerUserId: 1,
@@ -114,7 +114,7 @@ describe('CvEditPage (create flow)', () => {
         })
       })
     );
-    expect(mockNavigate).toHaveBeenCalledWith('/cvs/42');
+    expect(mockNavigate).toHaveBeenCalledWith('/cvs/42/edit');
   });
 
   it('surfaces an error and stays on the page when creation fails', async () => {

@@ -326,6 +326,7 @@ export function CvEditPage() {
         targetCvId = String(created.id);
         latestDraftRef.current.cvId = targetCvId;
         setPersistedCvId(targetCvId);
+        navigate(`/cvs/${targetCvId}/edit`);
         lastSavedTitleRef.current = created.title;
         if (!text(draft.title)) {
           setTitle(created.title);
@@ -550,10 +551,13 @@ export function CvEditPage() {
       }
 
       let targetCvId = currentCvId;
+      let createdNow = false;
       if (!targetCvId) {
         const cv = await createCv({ title: titleToSave });
         targetCvId = String(cv.id);
         setPersistedCvId(targetCvId);
+        navigate(`/cvs/${targetCvId}/edit`);
+        createdNow = true;
         lastSavedTitleRef.current = cv.title;
         if (!text(title)) {
           setTitle(cv.title);
@@ -574,7 +578,9 @@ export function CvEditPage() {
 
       setAutosaveStatus('saved');
       setAutosaveMessage('Saved');
-      navigate(`/cvs/${targetCvId}`);
+      if (!createdNow) {
+        navigate(`/cvs/${targetCvId}`);
+      }
     } catch (ex) {
       setError(ex instanceof Error ? ex.message : 'Save failed');
       setSaving(false);

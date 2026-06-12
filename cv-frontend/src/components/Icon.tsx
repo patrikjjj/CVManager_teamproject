@@ -70,6 +70,13 @@ const paths: Record<string, JSX.Element> = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   check: <path d="M5.5 12.5l4.2 4.2L18.8 7.5" />,
+  alert: (
+    <>
+      <path d="M12 8.5v4.5" />
+      <path d="M12 16.2v.1" />
+      <circle cx="12" cy="12" r="8.5" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="8" />

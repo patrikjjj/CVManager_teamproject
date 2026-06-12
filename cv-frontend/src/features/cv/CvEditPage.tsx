@@ -188,6 +188,67 @@ function basicsFieldErrors(content: CvContent): { fullName?: string; email?: str
   return errors;
 }
 
+// Per-entry field validation for the list sections, mirroring the autosave rules
+// so the same problems surface inline under the offending input instead of only in
+// the top status line. Entries with no values at all are dropped on save, so they
+// raise no errors.
+function eduEntryError(entry: EducationEntry): { institution?: string; degree?: string; field?: string } {
+  const e: { institution?: string; degree?: string; field?: string } = {};
+  if (!hasEntryValue(entry)) return e;
+  if (!text(entry.institution)) e.institution = 'Institution is required.';
+  if (!text(entry.degree)) e.degree = 'Degree is required.';
+  if (!text(entry.field)) e.field = 'Field is required.';
+  return e;
+}
+
+function workEntryError(entry: WorkEntry): { title?: string; employer?: string } {
+  const e: { title?: string; employer?: string } = {};
+  if (!hasEntryValue(entry)) return e;
+  if (!text(entry.title)) e.title = 'Title is required.';
+  if (!text(entry.employer)) e.employer = 'Employer is required.';
+  return e;
+}
+
+function skillEntryError(entry: SkillEntry): { name?: string } {
+  const e: { name?: string } = {};
+  if (!hasEntryValue(entry)) return e;
+  if (!text(entry.name)) e.name = 'Skill name is required.';
+  return e;
+}
+
+function langEntryError(entry: LanguageEntry): { name?: string } {
+  const e: { name?: string } = {};
+  if (!hasEntryValue(entry)) return e;
+  if (!text(entry.name)) e.name = 'Language name is required.';
+  return e;
+}
+
+function linkEntryError(entry: LinkEntry): { label?: string; url?: string } {
+  const e: { label?: string; url?: string } = {};
+  if (!hasEntryValue(entry)) return e;
+  if (!text(entry.label)) e.label = 'Label is required.';
+  if (!text(entry.url)) e.url = 'URL is required.';
+  else if (!isHttpUrl(text(entry.url))) e.url = 'Use a valid http or https URL.';
+  return e;
+}
+
+function hasErrors(obj: object) {
+  return Object.keys(obj).length > 0;
+}
+
+// First tab (in display order) whose fields fail validation, so saving can take the
+// user straight to the highlighted input.
+function firstErroredTab(content: CvContent): TabId | null {
+  if (hasErrors(basicsFieldErrors(content))) return 'basics';
+  if ((content.summary ?? '').length > 5000) return 'summary';
+  if ((content.workExperience ?? []).some(entry => hasErrors(workEntryError(entry)))) return 'workExperience';
+  if ((content.education ?? []).some(entry => hasErrors(eduEntryError(entry)))) return 'education';
+  if ((content.skills ?? []).some(entry => hasErrors(skillEntryError(entry)))) return 'skills';
+  if ((content.languages ?? []).some(entry => hasErrors(langEntryError(entry)))) return 'languages';
+  if ((content.links ?? []).some(entry => hasErrors(linkEntryError(entry)))) return 'links';
+  return null;
+}
+
 function autosaveValidationMessage(content: CvContent) {
   const personalDetails = content.personalDetails;
   if (personalDetails) {
@@ -422,10 +483,12 @@ export function CvEditPage() {
         const validationMessage = autosaveValidationMessage(normalizedContent);
         if (validationMessage) {
           setAutosaveStatus('paused');
-          // Basics problems are shown inline under their fields, so keep the
-          // top status terse rather than repeating the full sentence there.
-          const basicsHasError = Object.keys(basicsFieldErrors(normalizedContent)).length > 0;
-          setAutosaveMessage(basicsHasError ? 'Not saved — check the highlighted fields.' : validationMessage);
+          // Problems are now shown inline under the offending fields (with the tab
+          // flagged), so keep the top status terse and point the user there rather
+          // than repeating the full sentence. Fall back to the sentence for the few
+          // checks that have no inline field (e.g. an over-long summary).
+          const erroredTab = firstErroredTab(normalizedContent);
+          setAutosaveMessage(erroredTab ? `Not saved — check the highlighted ${tabLabels[erroredTab]} fields.` : validationMessage);
           return;
         }
 
@@ -594,10 +657,12 @@ export function CvEditPage() {
       const normalizedContent = normalizeAutosaveContent(content);
       const validationMessage = autosaveValidationMessage(normalizedContent);
       if (validationMessage) {
-        // Basics problems are flagged inline on the field; jump to that tab so the
-        // user sees the highlighted input instead of a banner at the top.
-        if (Object.keys(basicsFieldErrors(normalizedContent)).length > 0) {
-          setActiveTab('basics');
+        // Every problem is now flagged inline under the offending field. Jump to the
+        // first tab that has an error so the user lands on the highlighted input
+        // instead of hunting for it from a banner at the top.
+        const erroredTab = firstErroredTab(normalizedContent);
+        if (erroredTab) {
+          setActiveTab(erroredTab);
           setSaving(false);
           return;
         }
@@ -637,6 +702,16 @@ export function CvEditPage() {
   }
 
   if (loading) return <LoadingState />;
+
+  const tabHasError: Record<TabId, boolean> = {
+    basics: hasErrors(basicsErrors),
+    summary: (content.summary ?? '').length > 5000,
+    workExperience: work.some(entry => hasErrors(workEntryError(entry))),
+    education: edu.some(entry => hasErrors(eduEntryError(entry))),
+    skills: skills.some(entry => hasErrors(skillEntryError(entry))),
+    languages: langs.some(entry => hasErrors(langEntryError(entry))),
+    links: links.some(entry => hasErrors(linkEntryError(entry)))
+  };
 
   const basicsDone = Boolean(pd.fullName || pd.email || pd.phone || pd.location);
   const completion: Record<TabId, boolean> = {
@@ -773,11 +848,13 @@ export function CvEditPage() {
                 type="button"
                 role="tab"
                 aria-selected={activeTab === tab}
-                className={`editor-tab${activeTab === tab ? ' active' : ''}`}
+                className={`editor-tab${activeTab === tab ? ' active' : ''}${tabHasError[tab] ? ' has-error' : ''}`}
                 onClick={() => setActiveTab(tab)}
               >
-                <span className={`tab-dot${completion[tab] ? ' done' : ''}`}>
-                  {completion[tab] ? <Icon name="check" size={10} strokeWidth={3} /> : null}
+                <span className={`tab-dot${tabHasError[tab] ? ' error' : completion[tab] ? ' done' : ''}`}>
+                  {tabHasError[tab]
+                    ? <Icon name="alert" size={11} strokeWidth={2.6} />
+                    : completion[tab] ? <Icon name="check" size={10} strokeWidth={3} /> : null}
                 </span>
                 {tabLabels[tab]}
               </button>
@@ -882,14 +959,16 @@ export function CvEditPage() {
                   onAdd={() => setWork(prev => [...prev, {}])}
                   onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
                   headerActions={sectionActions('workExperience')}
-                  renderItem={(entry, i) => (
+                  renderItem={(entry, i) => {
+                    const errs = workEntryError(entry);
+                    return (
                     <>
                       <div className="field-grid">
-                        <FormField label="Title" htmlFor={`work-title-${i}`}>
-                          <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
+                        <FormField label="Title" htmlFor={`work-title-${i}`} error={errs.title}>
+                          <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" aria-invalid={errs.title ? true : undefined} />
                         </FormField>
-                        <FormField label="Employer" htmlFor={`work-employer-${i}`}>
-                          <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
+                        <FormField label="Employer" htmlFor={`work-employer-${i}`} error={errs.employer}>
+                          <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." aria-invalid={errs.employer ? true : undefined} />
                         </FormField>
                         <FormField label="Start date" htmlFor={`work-start-${i}`}>
                           <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
@@ -910,7 +989,8 @@ export function CvEditPage() {
                         />
                       </label>
                     </>
-                  )}
+                    );
+                  }}
                 />
                 {feedback('workExperience')}
               </>
@@ -925,19 +1005,21 @@ export function CvEditPage() {
                   onAdd={() => setEdu(prev => [...prev, {}])}
                   onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
                   headerActions={sectionActions('education')}
-                  renderItem={(entry, i) => (
+                  renderItem={(entry, i) => {
+                    const errs = eduEntryError(entry);
+                    return (
                     <>
                       <div className="full">
-                        <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
-                          <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
+                        <FormField label="Institution" htmlFor={`edu-inst-${i}`} error={errs.institution}>
+                          <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" aria-invalid={errs.institution ? true : undefined} />
                         </FormField>
                       </div>
                       <div className="field-grid">
-                        <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
-                          <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
+                        <FormField label="Degree" htmlFor={`edu-degree-${i}`} error={errs.degree}>
+                          <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" aria-invalid={errs.degree ? true : undefined} />
                         </FormField>
-                        <FormField label="Field" htmlFor={`edu-field-${i}`}>
-                          <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
+                        <FormField label="Field" htmlFor={`edu-field-${i}`} error={errs.field}>
+                          <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" aria-invalid={errs.field ? true : undefined} />
                         </FormField>
                         <FormField label="Start year" htmlFor={`edu-start-${i}`}>
                           <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })} placeholder="2020" />
@@ -947,7 +1029,8 @@ export function CvEditPage() {
                         </FormField>
                       </div>
                     </>
-                  )}
+                    );
+                  }}
                 />
                 {feedback('education')}
               </>
@@ -962,16 +1045,19 @@ export function CvEditPage() {
                   onAdd={() => setSkills(prev => [...prev, {}])}
                   onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
                   headerActions={sectionActions('skills')}
-                  renderItem={(entry, i) => (
+                  renderItem={(entry, i) => {
+                    const errs = skillEntryError(entry);
+                    return (
                     <div className="field-grid">
-                      <FormField label="Skill" htmlFor={`skill-name-${i}`}>
-                        <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
+                      <FormField label="Skill" htmlFor={`skill-name-${i}`} error={errs.name}>
+                        <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" aria-invalid={errs.name ? true : undefined} />
                       </FormField>
                       <FormField label="Level" htmlFor={`skill-level-${i}`}>
                         <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
                       </FormField>
                     </div>
-                  )}
+                    );
+                  }}
                 />
                 {feedback('skills')}
               </>
@@ -986,16 +1072,19 @@ export function CvEditPage() {
                   onAdd={() => setLangs(prev => [...prev, {}])}
                   onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
                   headerActions={sectionActions('languages')}
-                  renderItem={(entry, i) => (
+                  renderItem={(entry, i) => {
+                    const errs = langEntryError(entry);
+                    return (
                     <div className="field-grid">
-                      <FormField label="Language" htmlFor={`lang-name-${i}`}>
-                        <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
+                      <FormField label="Language" htmlFor={`lang-name-${i}`} error={errs.name}>
+                        <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" aria-invalid={errs.name ? true : undefined} />
                       </FormField>
                       <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
                         <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
                       </FormField>
                     </div>
-                  )}
+                    );
+                  }}
                 />
                 {feedback('languages')}
               </>
@@ -1010,16 +1099,19 @@ export function CvEditPage() {
                   onAdd={() => setLinks(prev => [...prev, {}])}
                   onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
                   headerActions={sectionActions('links')}
-                  renderItem={(entry, i) => (
+                  renderItem={(entry, i) => {
+                    const errs = linkEntryError(entry);
+                    return (
                     <div className="field-grid">
-                      <FormField label="Label" htmlFor={`link-label-${i}`}>
-                        <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
+                      <FormField label="Label" htmlFor={`link-label-${i}`} error={errs.label}>
+                        <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" aria-invalid={errs.label ? true : undefined} />
                       </FormField>
-                      <FormField label="URL" htmlFor={`link-url-${i}`}>
-                        <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
+                      <FormField label="URL" htmlFor={`link-url-${i}`} error={errs.url}>
+                        <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" aria-invalid={errs.url ? true : undefined} />
                       </FormField>
                     </div>
-                  )}
+                    );
+                  }}
                 />
                 {feedback('links')}
               </>

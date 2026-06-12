@@ -54,6 +54,8 @@ const paths: Record<string, JSX.Element> = {
   chevR: <path d="M9.5 6l6 6-6 6" />,
   chevL: <path d="M14.5 6l-6 6 6 6" />,
   chevD: <path d="M6.5 9.5l5.5 5.5 5.5-5.5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   check: <path d="M5.5 12.5l4.2 4.2L18.8 7.5" />,
   clock: (
     <>

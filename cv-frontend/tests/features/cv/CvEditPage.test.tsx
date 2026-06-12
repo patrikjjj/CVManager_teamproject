@@ -49,10 +49,10 @@ function renderEditor() {
 }
 
 // The editor loads runtime settings on mount; wait for that effect to settle
-// (the AI buttons enable once settings arrive) before driving the form.
+// (the role-evaluation action enables once settings arrive) before driving the form.
 async function waitForSettings() {
   await waitFor(() =>
-    expect(screen.getAllByRole('button', { name: /Improve with AI/ })[0]).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Evaluate based on role/i })).toBeEnabled()
   );
 }
 

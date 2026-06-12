@@ -1,16 +1,18 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { PageHeader } from '../../components/PageHeader';
+import { Toast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
 import { createCv, CvListItem, CvSortBy, deleteCv, getCv, listCvs, searchCvs, SortDirection } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 
 function duplicateTitle(title: string, existingTitles: string[]) {
   const baseTitle = title.replace(/\s\(\d+\)$/u, '').trim() || 'Untitled CV';
@@ -50,8 +52,13 @@ const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: 
 export function CvListPage() {
   const currentUser = getCurrentUser();
   const navigate = useNavigate();
+  const location = useLocation();
   const [cvs, setCvs] = useState<CvListItem[]>([]);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CvListItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [archived, setArchived] = useState(false);
@@ -145,19 +152,48 @@ export function CvListPage() {
   useEffect(() => {
     if (openMenu === null) return;
     const close = () => setOpenMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenu(null);
+    };
     window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [openMenu]);
 
-  async function handleDelete(cv: CvListItem) {
+  // Surface a one-off notice handed over from another page (e.g. delete-from-detail),
+  // then wipe the navigation state so it doesn't reappear on refresh or back-nav.
+  useEffect(() => {
+    const handedOver = (location.state as { notice?: string } | null)?.notice;
+    if (handedOver) {
+      setNotice(handedOver);
+      window.history.replaceState({ ...window.history.state, usr: null }, '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function requestDelete(cv: CvListItem) {
     setOpenMenu(null);
-    if (!window.confirm(`Delete "${cv.title}"? It will be hidden from the application but retained in the database.`)) return;
-    setError('');
+    setDeleteError('');
+    setPendingDelete(cv);
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      await deleteCv(cv.id);
+      await deleteCv(target.id);
+      setPendingDelete(null);
       await loadCvs();
+      setNotice(`Deleted "${target.title}".`);
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Delete failed');
+      setDeleteError(exception instanceof Error ? exception.message : 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -197,7 +233,7 @@ export function CvListPage() {
 
   const startItem = totalItems === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, totalItems);
-  const scope = currentUser?.email ?? 'your account';
+  const scope = currentUser?.displayName?.trim() || currentUser?.email || 'your account';
   const activeSort = `${sortBy}:${sortDirection}`;
 
   return (
@@ -330,7 +366,7 @@ export function CvListPage() {
                           type="button"
                           className="menu-item danger"
                           role="menuitem"
-                          onClick={() => handleDelete(cv)}
+                          onClick={() => requestDelete(cv)}
                         >
                           <Icon name="trash" size={15} /> Delete
                         </button>
@@ -383,6 +419,26 @@ export function CvListPage() {
           </div>
         </>
       )}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Delete this CV?"
+          itemName={pendingDelete.title}
+          confirmLabel="Delete CV"
+          loading={deleting}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => {
+            if (deleting) return;
+            setPendingDelete(null);
+            setDeleteError('');
+          }}
+        >
+          <p>This CV will be hidden from the application but retained in the database.</p>
+        </ConfirmDialog>
+      ) : null}
+
+      {notice ? <Toast message={notice} onDismiss={() => setNotice('')} /> : null}
     </section>
   );
 }

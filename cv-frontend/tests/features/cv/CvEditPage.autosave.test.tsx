@@ -134,6 +134,8 @@ describe('CvEditPage autosave', () => {
       expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
     });
 
+    // Summary lives behind its tab now; open it before editing the field.
+    fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
     const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
     fireEvent.change(summaryInput, { target: { value: 'Updated summary from autosave' } });
 
@@ -182,8 +184,10 @@ describe('CvEditPage autosave', () => {
       </MemoryRouter>
     );
 
+    // Basics tab in create mode shows no per-section Save button yet.
     expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
     const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
     fireEvent.change(summaryInput, { target: { value: 'Draft summary' } });
 
@@ -203,7 +207,7 @@ describe('CvEditPage autosave', () => {
     });
   });
 
-  it('shows section Save buttons in edit mode', async () => {
+  it('shows no manual Save buttons in edit mode because autosave persists changes', async () => {
     cvApiMocks.getCv.mockResolvedValue(buildCv());
 
     render(
@@ -215,7 +219,14 @@ describe('CvEditPage autosave', () => {
     );
 
     await screen.findByText('Edit CV');
-    expect(screen.getAllByRole('button', { name: /^Save$/i })).toHaveLength(6);
+
+    // Saving is automatic, so neither Basics nor any section tab exposes a
+    // manual Save button.
+    expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
+    for (const tab of ['Summary', 'Work experience', 'Education', 'Skills', 'Languages', 'Links']) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
+    }
   });
 
   it('pauses autosave when content is invalid and does not update content', async () => {
@@ -233,6 +244,7 @@ describe('CvEditPage autosave', () => {
       expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
     });
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Links' }));
     fireEvent.click(screen.getByRole('button', { name: /Add link/i }));
     const urlInput = screen.getByPlaceholderText(/https:\/\/linkedin.com\/in\/johnsmith/i);
     fireEvent.change(urlInput, { target: { value: 'notaurl' } });
@@ -259,6 +271,7 @@ describe('CvEditPage autosave', () => {
       expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
     });
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
     const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
     fireEvent.change(summaryInput, { target: { value: 'First draft' } });
 
@@ -336,6 +349,7 @@ describe('CvEditPage autosave', () => {
     });
 
     fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Changed title' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Summary/i }));
     fireEvent.change(screen.getByPlaceholderText(/2.?4 sentences/i), { target: { value: 'Changed summary' } });
 
     await new Promise(resolve => setTimeout(resolve, 1100));

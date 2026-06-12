@@ -1,5 +1,6 @@
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { Modal } from '../../components/Modal';
 
 export type FieldDef = { key: string; label: string };
 
@@ -32,15 +33,8 @@ export function SectionImproveModal({
   const count = Math.max(before.length, after.length);
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card improve-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Review AI changes to ${sectionLabel}`}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="modal-head">
+    <Modal ariaLabel={`Review AI changes to ${sectionLabel}`} onClose={onClose} className="improve-modal">
+      <div className="modal-head">
           <span className="ai-badge">
             <Icon name="spark" size={16} strokeWidth={2} />
           </span>
@@ -94,7 +88,6 @@ export function SectionImproveModal({
             {applying ? 'Applying…' : 'Accept & apply'}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -5,11 +5,13 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { LoadingState } from '../../components/LoadingState';
 import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
 import { AiSuggestion, CvSection, evaluateFit, improveSection, parseSectionEntries, parseSummarySuggestion, updateSuggestionStatus } from '../ai/aiApi';
-import { AiAssistantRail } from '../ai/AiAssistantRail';
+import { RoleEvaluationButton } from '../ai/RoleEvaluationButton';
 import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
 import { SummaryImproveModal } from '../ai/SummaryImproveModal';
+import { CvDocument, CvPaperPreview } from './CvDocument';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, deleteCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
@@ -38,6 +40,23 @@ const sectionLabels: Record<EditableSection, string> = {
   summary: 'Summary',
   education: 'Education',
   workExperience: 'Work Experience',
+  skills: 'Skills',
+  languages: 'Languages',
+  links: 'Links'
+};
+
+// Editor is split into tabs (Basics + the six editable sections). 'preview' is a
+// mobile-only tab; on desktop the live preview sits in its own column.
+type TabId = 'basics' | EditableSection;
+type ActiveTab = TabId | 'preview';
+
+const TAB_ORDER: TabId[] = ['basics', 'summary', 'workExperience', 'education', 'skills', 'languages', 'links'];
+
+const tabLabels: Record<TabId, string> = {
+  basics: 'Basics',
+  summary: 'Summary',
+  workExperience: 'Work experience',
+  education: 'Education',
   skills: 'Skills',
   languages: 'Languages',
   links: 'Links'
@@ -153,6 +172,21 @@ function isHttpUrl(value: string) {
   }
 }
 
+// Field-level validation for the Basics personal details, mirroring the autosave
+// rules so the same problems surface under the relevant input instead of only in
+// the top autosave status line.
+function basicsFieldErrors(content: CvContent): { fullName?: string; email?: string } {
+  const pd = content.personalDetails;
+  const errors: { fullName?: string; email?: string } = {};
+  if (!pd) return errors;
+  const anyFilled = Boolean(text(pd.fullName) || text(pd.email) || text(pd.phone) || text(pd.location));
+  if (!anyFilled) return errors;
+  if (!text(pd.fullName)) errors.fullName = 'Full name is required.';
+  if (!text(pd.email)) errors.email = 'Email is required.';
+  else if (!isValidEmail(text(pd.email))) errors.email = 'Enter a valid email address.';
+  return errors;
+}
+
 function autosaveValidationMessage(content: CvContent) {
   const personalDetails = content.personalDetails;
   if (personalDetails) {
@@ -195,6 +229,9 @@ export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isEdit = !!id;
+
+  const isDesktop = useMediaQuery('(min-width: 980px)');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('basics');
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState<CvContent>(emptyContent());
@@ -286,6 +323,13 @@ export function CvEditPage() {
     latestDraftRef.current = { cvId: currentCvId || null, title, content };
   }, [currentCvId, title, content]);
 
+  // The preview tab only exists on mobile; fall back to Basics when widening to desktop.
+  useEffect(() => {
+    if (isDesktop && activeTab === 'preview') {
+      setActiveTab('basics');
+    }
+  }, [isDesktop, activeTab]);
+
   useEffect(() => {
     if (loading || cancelling || cancelInProgressRef.current) return;
     if (!currentCvId && !hasDraftInput(title, content)) {
@@ -359,7 +403,10 @@ export function CvEditPage() {
         const validationMessage = autosaveValidationMessage(normalizedContent);
         if (validationMessage) {
           setAutosaveStatus('paused');
-          setAutosaveMessage(validationMessage);
+          // Basics problems are shown inline under their fields, so keep the
+          // top status terse rather than repeating the full sentence there.
+          const basicsHasError = Object.keys(basicsFieldErrors(normalizedContent)).length > 0;
+          setAutosaveMessage(basicsHasError ? 'Not saved — check the highlighted fields.' : validationMessage);
           return;
         }
 
@@ -449,6 +496,7 @@ export function CvEditPage() {
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
     setContent(c => ({ ...c, personalDetails: { ...c.personalDetails, ...patch } }));
+  const basicsErrors = basicsFieldErrors(content);
 
   const edu = content.education ?? [];
   const setEdu = (fn: React.SetStateAction<EducationEntry[]>) =>
@@ -477,40 +525,6 @@ export function CvEditPage() {
     lastSavedContentRef.current = autosaveContentSnapshot(updatedContent);
     setAutosaveStatus('saved');
     setAutosaveMessage('Saved');
-  }
-
-  async function handleSaveSection(section: EditableSection) {
-    if (!currentCvId) return;
-
-    setSavingSection(section);
-    setSectionErrors(current => ({ ...current, [section]: '' }));
-    setSectionNotices(current => ({ ...current, [section]: '' }));
-    try {
-      let updated: Cv;
-      if (section === 'summary') {
-        updated = await updateSummarySection(currentCvId, content.summary ?? '');
-      } else if (section === 'education') {
-        updated = await updateEducationSection(currentCvId, edu);
-      } else if (section === 'workExperience') {
-        updated = await updateWorkExperienceSection(currentCvId, work);
-      } else if (section === 'skills') {
-        updated = await updateSkillsSection(currentCvId, skills);
-      } else if (section === 'languages') {
-        updated = await updateLanguagesSection(currentCvId, langs);
-      } else {
-        updated = await updateLinksSection(currentCvId, links);
-      }
-
-      updateContentFromResponse(updated);
-      setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} saved.` }));
-    } catch (ex) {
-      setSectionErrors(current => ({
-        ...current,
-        [section]: ex instanceof Error ? ex.message : `${sectionLabels[section]} save failed`
-      }));
-    } finally {
-      setSavingSection('');
-    }
   }
 
   async function handleSectionAi(section: EditableSection) {
@@ -622,6 +636,13 @@ export function CvEditPage() {
       const normalizedContent = normalizeAutosaveContent(content);
       const validationMessage = autosaveValidationMessage(normalizedContent);
       if (validationMessage) {
+        // Basics problems are flagged inline on the field; jump to that tab so the
+        // user sees the highlighted input instead of a banner at the top.
+        if (Object.keys(basicsFieldErrors(normalizedContent)).length > 0) {
+          setActiveTab('basics');
+          setSaving(false);
+          return;
+        }
         throw new Error(validationMessage);
       }
 
@@ -660,29 +681,15 @@ export function CvEditPage() {
   if (loading) return <LoadingState />;
 
   const basicsDone = Boolean(pd.fullName || pd.email || pd.phone || pd.location);
-  const navSections: { id: string; label: string; done: boolean }[] = [
-    { id: 'sec-basics', label: 'Basics', done: basicsDone },
-    { id: 'sec-summary', label: 'Summary', done: Boolean((content.summary ?? '').trim()) },
-    { id: 'sec-work', label: 'Work experience', done: work.length > 0 },
-    { id: 'sec-education', label: 'Education', done: edu.length > 0 },
-    { id: 'sec-skills', label: 'Skills', done: skills.length > 0 },
-    { id: 'sec-languages', label: 'Languages', done: langs.length > 0 },
-    { id: 'sec-links', label: 'Links', done: links.length > 0 }
-  ];
-
-  function saveButton(section: EditableSection) {
-    if (!currentCvId) return null;
-    return (
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => handleSaveSection(section)}
-        disabled={savingSection === section}
-      >
-        {savingSection === section ? 'Saving...' : 'Save'}
-      </Button>
-    );
-  }
+  const completion: Record<TabId, boolean> = {
+    basics: basicsDone,
+    summary: Boolean((content.summary ?? '').trim()),
+    workExperience: work.length > 0,
+    education: edu.length > 0,
+    skills: skills.length > 0,
+    languages: langs.length > 0,
+    links: links.length > 0
+  };
 
   function autosaveIndicator() {
     if (autosaveStatus === 'idle') return null;
@@ -713,12 +720,9 @@ export function CvEditPage() {
   }
 
   function sectionActions(section: EditableSection) {
-    return (
-      <div className="section-actions">
-        {aiButton(section)}
-        {saveButton(section)}
-      </div>
-    );
+    // Saving is automatic; only the AI action remains in a section header.
+    if (!aiSectionMap[section]) return null;
+    return <div className="section-actions">{aiButton(section)}</div>;
   }
 
   // The section's current form entries, used as the "before" column in the preview modal.
@@ -780,6 +784,15 @@ export function CvEditPage() {
         </div>
         <div className="page-actions">
           {autosaveIndicator()}
+          <RoleEvaluationButton
+            aiEnabled={aiEnabled}
+            settingsLoading={settingsLoading}
+            canRun={Boolean(currentCvId)}
+            running={evalRunning}
+            evaluation={evaluation?.suggestedText ?? ''}
+            evaluationRole={evalRole}
+            onEvaluate={handleRoleEval}
+          />
           <button
             type="button"
             className="button secondary"
@@ -796,249 +809,290 @@ export function CvEditPage() {
         </div>
       </header>
 
-      <div className="editor-cols">
-        <nav className="sec-nav" aria-label="CV sections">
-          <span className="sec-nav-title">Sections</span>
-          {navSections.map((s) => (
-            <a key={s.id} className="sec-item" href={`#${s.id}`}>
-              <span className={`sec-dot${s.done ? ' done' : ''}`}>
-                {s.done ? <Icon name="check" size={10} strokeWidth={3} /> : null}
-              </span>
-              {s.label}
-            </a>
-          ))}
-        </nav>
+      {error ? <ErrorMessage message={error} /> : null}
+      {railError ? <ErrorMessage message={railError} /> : null}
+      {railNotice ? <p className="notice-message">{railNotice}</p> : null}
 
-        <div className="editor-main">
-          <section className="form-card" id="sec-basics">
-            <div className="form-card-head">
-              <h3>Basics</h3>
-            </div>
-            <FormField label="CV title" htmlFor="cv-title">
-              <TextInput
-                id="cv-title"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder="e.g. Frontend Developer CV"
-              />
-            </FormField>
-            <div className="field-grid" style={{ marginTop: 14 }}>
-              <div className="full">
-                <FormField label="Full name" htmlFor="pd-name">
+      <div className={`editor-layout${isDesktop ? '' : ' stacked'}`}>
+        <div className="editor-pane">
+          <div className="editor-tabs" role="tablist" aria-label="CV sections">
+            {TAB_ORDER.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                className={`editor-tab${activeTab === tab ? ' active' : ''}`}
+                onClick={() => setActiveTab(tab)}
+              >
+                <span className={`tab-dot${completion[tab] ? ' done' : ''}`}>
+                  {completion[tab] ? <Icon name="check" size={10} strokeWidth={3} /> : null}
+                </span>
+                {tabLabels[tab]}
+              </button>
+            ))}
+            {!isDesktop ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'preview'}
+                className={`editor-tab${activeTab === 'preview' ? ' active' : ''}`}
+                onClick={() => setActiveTab('preview')}
+              >
+                <Icon name="eye" size={15} /> Preview
+              </button>
+            ) : null}
+          </div>
+
+          <div className="editor-panel" role="tabpanel">
+            {activeTab === 'basics' ? (
+              <section className="form-card">
+                <div className="form-card-head">
+                  <h3>Basics</h3>
+                </div>
+                <FormField label="CV title" htmlFor="cv-title" required>
                   <TextInput
-                    id="pd-name"
-                    value={pd.fullName ?? ''}
-                    onChange={e => setPd({ fullName: e.target.value })}
-                    placeholder="John Smith"
+                    id="cv-title"
+                    value={title}
+                    maxLength={255}
+                    onChange={e => setTitle(e.target.value)}
+                    placeholder="e.g. Frontend Developer CV"
                   />
                 </FormField>
-              </div>
-              <FormField label="Email" htmlFor="pd-email">
-                <TextInput
-                  id="pd-email"
-                  type="email"
-                  value={pd.email ?? ''}
-                  onChange={e => setPd({ email: e.target.value })}
-                  placeholder="name@example.com"
+                <div className="field-grid" style={{ marginTop: 14 }}>
+                  <div className="full">
+                    <FormField label="Full name" htmlFor="pd-name" error={basicsErrors.fullName}>
+                      <TextInput
+                        id="pd-name"
+                        value={pd.fullName ?? ''}
+                        onChange={e => setPd({ fullName: e.target.value })}
+                        placeholder="John Smith"
+                        aria-invalid={basicsErrors.fullName ? true : undefined}
+                      />
+                    </FormField>
+                  </div>
+                  <FormField label="Email" htmlFor="pd-email" error={basicsErrors.email}>
+                    <TextInput
+                      id="pd-email"
+                      type="email"
+                      value={pd.email ?? ''}
+                      onChange={e => setPd({ email: e.target.value })}
+                      placeholder="name@example.com"
+                      aria-invalid={basicsErrors.email ? true : undefined}
+                    />
+                  </FormField>
+                  <FormField label="Phone" htmlFor="pd-phone">
+                    <TextInput
+                      id="pd-phone"
+                      type="tel"
+                      value={pd.phone ?? ''}
+                      onChange={e => setPd({ phone: e.target.value })}
+                      placeholder="+1 555 123 4567"
+                    />
+                  </FormField>
+                  <div className="full">
+                    <FormField label="Location" htmlFor="pd-location">
+                      <TextInput
+                        id="pd-location"
+                        value={pd.location ?? ''}
+                        onChange={e => setPd({ location: e.target.value })}
+                        placeholder="New York, NY"
+                      />
+                    </FormField>
+                  </div>
+                </div>
+              </section>
+            ) : null}
+
+            {activeTab === 'summary' ? (
+              <section className="form-card">
+                <div className="form-card-head">
+                  <h3>Summary</h3>
+                  {sectionActions('summary')}
+                </div>
+                <textarea
+                  className="text-input"
+                  rows={5}
+                  value={content.summary ?? ''}
+                  onChange={e => setContent(c => ({ ...c, summary: e.target.value }))}
+                  placeholder="2–4 sentences on your experience, core stack, and what you're looking for."
                 />
-              </FormField>
-              <FormField label="Phone" htmlFor="pd-phone">
-                <TextInput
-                  id="pd-phone"
-                  type="tel"
-                  value={pd.phone ?? ''}
-                  onChange={e => setPd({ phone: e.target.value })}
-                  placeholder="+1 555 123 4567"
+                <span className="form-hint">Mention years of experience, core stack, and what you're looking for.</span>
+                {feedback('summary')}
+              </section>
+            ) : null}
+
+            {activeTab === 'workExperience' ? (
+              <>
+                <RepeatableCard
+                  title="Work experience"
+                  items={work}
+                  entryLabel="Experience"
+                  onAdd={() => setWork(prev => [...prev, {}])}
+                  onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
+                  headerActions={sectionActions('workExperience')}
+                  renderItem={(entry, i) => (
+                    <>
+                      <div className="field-grid">
+                        <FormField label="Title" htmlFor={`work-title-${i}`}>
+                          <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
+                        </FormField>
+                        <FormField label="Employer" htmlFor={`work-employer-${i}`}>
+                          <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
+                        </FormField>
+                        <FormField label="Start date" htmlFor={`work-start-${i}`}>
+                          <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
+                        </FormField>
+                        <FormField label="End date" htmlFor={`work-end-${i}`}>
+                          <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} placeholder="Present" />
+                        </FormField>
+                      </div>
+                      <label className="form-field" htmlFor={`work-desc-${i}`}>
+                        <span>Description</span>
+                        <textarea
+                          id={`work-desc-${i}`}
+                          className="text-input"
+                          rows={2}
+                          value={entry.description ?? ''}
+                          onChange={e => update(setWork, i, { description: e.target.value })}
+                          placeholder="Built and maintained customer-facing web applications."
+                        />
+                      </label>
+                    </>
+                  )}
                 />
-              </FormField>
-              <div className="full">
-                <FormField label="Location" htmlFor="pd-location">
-                  <TextInput
-                    id="pd-location"
-                    value={pd.location ?? ''}
-                    onChange={e => setPd({ location: e.target.value })}
-                    placeholder="New York, NY"
-                  />
-                </FormField>
-              </div>
-            </div>
-          </section>
-
-          <section className="form-card" id="sec-summary">
-            <div className="form-card-head">
-              <h3>Summary</h3>
-              {sectionActions('summary')}
-            </div>
-            <textarea
-              className="text-input"
-              rows={4}
-              value={content.summary ?? ''}
-              onChange={e => setContent(c => ({ ...c, summary: e.target.value }))}
-              placeholder="2–4 sentences on your experience, core stack, and what you're looking for."
-            />
-            <span className="form-hint">Mention years of experience, core stack, and what you're looking for.</span>
-            {feedback('summary')}
-          </section>
-
-          <RepeatableCard
-            id="sec-work"
-            title="Work experience"
-            items={work}
-            entryLabel="Experience"
-            onAdd={() => setWork(prev => [...prev, {}])}
-            onRemove={i => setWork(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={sectionActions('workExperience')}
-            renderItem={(entry, i) => (
-              <>
-                <div className="field-grid">
-                  <FormField label="Title" htmlFor={`work-title-${i}`}>
-                    <TextInput id={`work-title-${i}`} value={entry.title ?? ''} onChange={e => update(setWork, i, { title: e.target.value })} placeholder="Software Engineer" />
-                  </FormField>
-                  <FormField label="Employer" htmlFor={`work-employer-${i}`}>
-                    <TextInput id={`work-employer-${i}`} value={entry.employer ?? ''} onChange={e => update(setWork, i, { employer: e.target.value })} placeholder="Acme Inc." />
-                  </FormField>
-                  <FormField label="Start date" htmlFor={`work-start-${i}`}>
-                    <TextInput id={`work-start-${i}`} value={entry.startDate ?? ''} onChange={e => update(setWork, i, { startDate: e.target.value })} placeholder="Jan 2022" />
-                  </FormField>
-                  <FormField label="End date" htmlFor={`work-end-${i}`}>
-                    <TextInput id={`work-end-${i}`} value={entry.endDate ?? ''} onChange={e => update(setWork, i, { endDate: e.target.value })} placeholder="Present" />
-                  </FormField>
-                </div>
-                <label className="form-field" htmlFor={`work-desc-${i}`}>
-                  <span>Description</span>
-                  <textarea
-                    id={`work-desc-${i}`}
-                    className="text-input"
-                    rows={2}
-                    value={entry.description ?? ''}
-                    onChange={e => update(setWork, i, { description: e.target.value })}
-                    placeholder="Built and maintained customer-facing web applications."
-                  />
-                </label>
+                {feedback('workExperience')}
               </>
-            )}
-          />
-          {feedback('workExperience')}
+            ) : null}
 
-          <RepeatableCard
-            id="sec-education"
-            title="Education"
-            items={edu}
-            entryLabel="Education"
-            onAdd={() => setEdu(prev => [...prev, {}])}
-            onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={sectionActions('education')}
-            renderItem={(entry, i) => (
+            {activeTab === 'education' ? (
               <>
-                <div className="full">
-                  <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
-                    <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
-                  </FormField>
-                </div>
-                <div className="field-grid">
-                  <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
-                    <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
-                  </FormField>
-                  <FormField label="Field" htmlFor={`edu-field-${i}`}>
-                    <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
-                  </FormField>
-                  <FormField label="Start year" htmlFor={`edu-start-${i}`}>
-                    <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })} placeholder="2020" />
-                  </FormField>
-                  <FormField label="End year" htmlFor={`edu-end-${i}`}>
-                    <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: e.target.value || undefined })} placeholder="2024" />
-                  </FormField>
-                </div>
+                <RepeatableCard
+                  title="Education"
+                  items={edu}
+                  entryLabel="Education"
+                  onAdd={() => setEdu(prev => [...prev, {}])}
+                  onRemove={i => setEdu(prev => prev.filter((_, idx) => idx !== i))}
+                  headerActions={sectionActions('education')}
+                  renderItem={(entry, i) => (
+                    <>
+                      <div className="full">
+                        <FormField label="Institution" htmlFor={`edu-inst-${i}`}>
+                          <TextInput id={`edu-inst-${i}`} value={entry.institution ?? ''} onChange={e => update(setEdu, i, { institution: e.target.value })} placeholder="University of Example" />
+                        </FormField>
+                      </div>
+                      <div className="field-grid">
+                        <FormField label="Degree" htmlFor={`edu-degree-${i}`}>
+                          <TextInput id={`edu-degree-${i}`} value={entry.degree ?? ''} onChange={e => update(setEdu, i, { degree: e.target.value })} placeholder="Bachelor of Science" />
+                        </FormField>
+                        <FormField label="Field" htmlFor={`edu-field-${i}`}>
+                          <TextInput id={`edu-field-${i}`} value={entry.field ?? ''} onChange={e => update(setEdu, i, { field: e.target.value })} placeholder="Computer Science" />
+                        </FormField>
+                        <FormField label="Start year" htmlFor={`edu-start-${i}`}>
+                          <TextInput id={`edu-start-${i}`} value={entry.startYear ?? ''} onChange={e => update(setEdu, i, { startYear: e.target.value || undefined })} placeholder="2020" />
+                        </FormField>
+                        <FormField label="End year" htmlFor={`edu-end-${i}`}>
+                          <TextInput id={`edu-end-${i}`} value={entry.endYear ?? ''} onChange={e => update(setEdu, i, { endYear: e.target.value || undefined })} placeholder="2024" />
+                        </FormField>
+                      </div>
+                    </>
+                  )}
+                />
+                {feedback('education')}
               </>
-            )}
-          />
-          {feedback('education')}
+            ) : null}
 
-          <RepeatableCard
-            id="sec-skills"
-            title="Skills"
-            items={skills}
-            entryLabel="Skill"
-            onAdd={() => setSkills(prev => [...prev, {}])}
-            onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={sectionActions('skills')}
-            renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Skill" htmlFor={`skill-name-${i}`}>
-                  <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
-                </FormField>
-                <FormField label="Level" htmlFor={`skill-level-${i}`}>
-                  <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
-                </FormField>
+            {activeTab === 'skills' ? (
+              <>
+                <RepeatableCard
+                  title="Skills"
+                  items={skills}
+                  entryLabel="Skill"
+                  onAdd={() => setSkills(prev => [...prev, {}])}
+                  onRemove={i => setSkills(prev => prev.filter((_, idx) => idx !== i))}
+                  headerActions={sectionActions('skills')}
+                  renderItem={(entry, i) => (
+                    <div className="field-grid">
+                      <FormField label="Skill" htmlFor={`skill-name-${i}`}>
+                        <TextInput id={`skill-name-${i}`} value={entry.name ?? ''} onChange={e => update(setSkills, i, { name: e.target.value })} placeholder="JavaScript" />
+                      </FormField>
+                      <FormField label="Level" htmlFor={`skill-level-${i}`}>
+                        <TextInput id={`skill-level-${i}`} value={entry.level ?? ''} onChange={e => update(setSkills, i, { level: e.target.value })} placeholder="Advanced" />
+                      </FormField>
+                    </div>
+                  )}
+                />
+                {feedback('skills')}
+              </>
+            ) : null}
+
+            {activeTab === 'languages' ? (
+              <>
+                <RepeatableCard
+                  title="Languages"
+                  items={langs}
+                  entryLabel="Language"
+                  onAdd={() => setLangs(prev => [...prev, {}])}
+                  onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
+                  headerActions={sectionActions('languages')}
+                  renderItem={(entry, i) => (
+                    <div className="field-grid">
+                      <FormField label="Language" htmlFor={`lang-name-${i}`}>
+                        <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
+                      </FormField>
+                      <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
+                        <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
+                      </FormField>
+                    </div>
+                  )}
+                />
+                {feedback('languages')}
+              </>
+            ) : null}
+
+            {activeTab === 'links' ? (
+              <>
+                <RepeatableCard
+                  title="Links"
+                  items={links}
+                  entryLabel="Link"
+                  onAdd={() => setLinks(prev => [...prev, {}])}
+                  onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
+                  headerActions={sectionActions('links')}
+                  renderItem={(entry, i) => (
+                    <div className="field-grid">
+                      <FormField label="Label" htmlFor={`link-label-${i}`}>
+                        <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
+                      </FormField>
+                      <FormField label="URL" htmlFor={`link-url-${i}`}>
+                        <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
+                      </FormField>
+                    </div>
+                  )}
+                />
+                {feedback('links')}
+              </>
+            ) : null}
+
+            {!isDesktop && activeTab === 'preview' ? (
+              <div className="preview-stage editor-preview-mobile">
+                <CvDocument title={title || 'Untitled CV'} content={content} />
               </div>
-            )}
-          />
-          {feedback('skills')}
-
-          <RepeatableCard
-            id="sec-languages"
-            title="Languages"
-            items={langs}
-            entryLabel="Language"
-            onAdd={() => setLangs(prev => [...prev, {}])}
-            onRemove={i => setLangs(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={sectionActions('languages')}
-            renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Language" htmlFor={`lang-name-${i}`}>
-                  <TextInput id={`lang-name-${i}`} value={entry.name ?? ''} onChange={e => update(setLangs, i, { name: e.target.value })} placeholder="English" />
-                </FormField>
-                <FormField label="Proficiency" htmlFor={`lang-prof-${i}`}>
-                  <TextInput id={`lang-prof-${i}`} value={entry.proficiency ?? ''} onChange={e => update(setLangs, i, { proficiency: e.target.value })} placeholder="Fluent" />
-                </FormField>
-              </div>
-            )}
-          />
-          {feedback('languages')}
-
-          <RepeatableCard
-            id="sec-links"
-            title="Links"
-            items={links}
-            entryLabel="Link"
-            onAdd={() => setLinks(prev => [...prev, {}])}
-            onRemove={i => setLinks(prev => prev.filter((_, idx) => idx !== i))}
-            headerActions={sectionActions('links')}
-            renderItem={(entry, i) => (
-              <div className="field-grid">
-                <FormField label="Label" htmlFor={`link-label-${i}`}>
-                  <TextInput id={`link-label-${i}`} value={entry.label ?? ''} onChange={e => update(setLinks, i, { label: e.target.value })} placeholder="LinkedIn" />
-                </FormField>
-                <FormField label="URL" htmlFor={`link-url-${i}`}>
-                  <TextInput id={`link-url-${i}`} value={entry.url ?? ''} onChange={e => update(setLinks, i, { url: e.target.value })} placeholder="https://linkedin.com/in/johnsmith" />
-                </FormField>
-              </div>
-            )}
-          />
-          {feedback('links')}
-
-          {error ? <ErrorMessage message={error} /> : null}
-          <div className="page-actions">
-            <Button type="submit" disabled={saving || cancelling}>
-              {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
-            </Button>
+            ) : null}
           </div>
         </div>
 
-        <AiAssistantRail
-          aiEnabled={aiEnabled}
-          settingsLoading={settingsLoading}
-          canRun={Boolean(currentCvId)}
-          summaryRunning={aiBusySection === 'summary'}
-          evalRunning={evalRunning}
-          evaluation={evaluation?.suggestedText ?? ''}
-          evaluationRole={evalRole}
-          onDismissEvaluation={() => setEvaluation(null)}
-          notice={railNotice}
-          error={railError}
-          onImproveSummary={() => handleSectionAi('summary')}
-          onEvaluateRole={handleRoleEval}
-        />
+        {isDesktop ? (
+          <aside className="editor-preview" aria-label="Live CV preview">
+            <div className="editor-preview-head">
+              <Icon name="eye" size={14} />
+              <span>Live preview</span>
+            </div>
+            <div className="editor-preview-body">
+              <CvPaperPreview title={title || 'Untitled CV'} content={content} />
+            </div>
+          </aside>
+        ) : null}
       </div>
 
       {improveModalSection === 'summary' && suggestions.summary ? (() => {
@@ -1073,7 +1127,6 @@ export function CvEditPage() {
 }
 
 type RepeatableCardProps<T> = {
-  id: string;
   title: string;
   entryLabel: string;
   items: T[];
@@ -1083,9 +1136,9 @@ type RepeatableCardProps<T> = {
   renderItem: (item: T, i: number) => ReactNode;
 };
 
-function RepeatableCard<T>({ id, title, entryLabel, items, onAdd, onRemove, headerActions, renderItem }: RepeatableCardProps<T>) {
+function RepeatableCard<T>({ title, entryLabel, items, onAdd, onRemove, headerActions, renderItem }: RepeatableCardProps<T>) {
   return (
-    <section className="form-card" id={id}>
+    <section className="form-card">
       <div className="form-card-head">
         <h3>{title}</h3>
         {headerActions}

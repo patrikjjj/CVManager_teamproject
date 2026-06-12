@@ -1,5 +1,6 @@
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { Modal } from '../../components/Modal';
 
 type SummaryImproveModalProps = {
   /** The summary currently in the form, shown as "before". */
@@ -22,15 +23,8 @@ export function SummaryImproveModal({
   onClose
 }: SummaryImproveModalProps) {
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="modal-card improve-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Review AI changes to summary"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="modal-head">
+    <Modal ariaLabel="Review AI changes to summary" onClose={onClose} className="improve-modal">
+      <div className="modal-head">
           <span className="ai-badge">
             <Icon name="spark" size={16} strokeWidth={2} />
           </span>
@@ -75,7 +69,6 @@ export function SummaryImproveModal({
             {applying ? 'Applying…' : 'Accept & apply'}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

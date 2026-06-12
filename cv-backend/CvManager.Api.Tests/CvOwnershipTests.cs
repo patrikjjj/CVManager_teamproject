@@ -334,14 +334,40 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void OwnerDeleteRemovesCvAndItsSuggestions()
+    public void OwnerDeleteSoftDeletesCvAndKeepsSuggestions()
     {
         var harness = CreateHarness();
 
         harness.CvService.DeleteCv(2, BobId, requesterIsAdmin: false);
 
-        Assert.False(harness.DbContext.Cvs.Any(cv => cv.Id == 2));
-        Assert.False(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
+        var deleted = harness.DbContext.Cvs.Single(cv => cv.Id == 2);
+        Assert.NotNull(deleted.DeletedAt);
+        Assert.True(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
+        Assert.Empty(harness.CvService.ListCvs(
+            BobId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items);
+        Assert.Equal(
+            "CV_NOT_FOUND",
+            Assert.Throws<NotFoundException>(() => harness.CvService.GetCv(2, BobId, requesterIsAdmin: false)).Code);
+    }
+
+    [Fact]
+    public void CvLimitIgnoresSoftDeletedCvs()
+    {
+        var harness = CreateHarness();
+        harness.AppSettingsService.UpdateSetting(AppSettingKeys.CvMaxPerUser, new AppSettingUpdateRequest("1"));
+        harness.CvService.DeleteCv(1, AliceId, requesterIsAdmin: false);
+
+        var created = harness.CvService.CreateCv(
+            new CvCreateRequest("Alice Replacement CV", AliceId, null),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Alice Replacement CV", created.Title);
+        Assert.Equal(AliceId, created.OwnerUserId);
     }
 
     [Fact]

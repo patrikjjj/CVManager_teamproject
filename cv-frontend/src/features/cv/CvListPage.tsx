@@ -151,7 +151,7 @@ export function CvListPage() {
 
   async function handleDelete(cv: CvListItem) {
     setOpenMenu(null);
-    if (!window.confirm(`Permanently delete "${cv.title}"?`)) return;
+    if (!window.confirm(`Delete "${cv.title}"? It will be hidden from the application but retained in the database.`)) return;
     setError('');
     try {
       await deleteCv(cv.id);

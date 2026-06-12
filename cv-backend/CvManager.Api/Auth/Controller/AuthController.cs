@@ -73,6 +73,16 @@ public class AuthController : ControllerBase
         return result;
     }
 
+    [HttpDelete("profile")]
+    [Authorize]
+    public async Task<IActionResult> DeleteProfile()
+    {
+        var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
+        _authService.DeleteAccount(userId);
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        return NoContent();
+    }
+
     [HttpPost("logout")]
     [AllowAnonymous]
     public async Task<IActionResult> Logout()

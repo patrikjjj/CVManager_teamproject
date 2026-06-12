@@ -55,6 +55,8 @@ public class AppDbContext : DbContext
                 .HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at")
                 .HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at")
+                .HasColumnType("timestamp without time zone").IsRequired(false);
             entity.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerUserId).IsRequired();
             entity.HasIndex(x => x.OwnerUserId).HasDatabaseName("idx_cv_owner_user_id");
         });

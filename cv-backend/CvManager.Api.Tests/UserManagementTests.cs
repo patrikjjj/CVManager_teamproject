@@ -1,6 +1,7 @@
 using CvManager.Common.Exceptions;
 using CvManager.Common.Pagination;
 using CvManager.Common.Security;
+using CvManager.Cvs.Model;
 using CvManager.Data;
 using CvManager.Users.Controller;
 using CvManager.Users.Dto;
@@ -65,9 +66,11 @@ public class UserManagementTests
         harness.UserService.DeleteUser(BobId);
 
         var deleted = harness.DbContext.Users.Single(user => user.Id == BobId);
+        var deletedCv = harness.DbContext.Cvs.Single(cv => cv.OwnerUserId == BobId);
         var listedUsers = harness.UserService.ListUsers(new PageRequest()).Items;
 
         Assert.NotNull(deleted.DeletedAt);
+        Assert.NotNull(deletedCv.DeletedAt);
         Assert.DoesNotContain(listedUsers, user => user.Id == BobId);
     }
 
@@ -135,6 +138,13 @@ public class UserManagementTests
 
         dbContext.Roles.AddRange(adminRole, userRole);
         dbContext.Users.AddRange(admin, alice, bob);
+        dbContext.Cvs.Add(new Cv
+        {
+            Id = 1,
+            Owner = bob,
+            OwnerUserId = bob.Id,
+            Title = "Bob CV"
+        });
         dbContext.SaveChanges();
 
         var accessor = new FixedCurrentUserAccessor(

@@ -50,6 +50,12 @@ export function updateProfile(request: UpdateProfileRequest) {
   });
 }
 
+export function deleteAccount() {
+  return apiRequest<void>('/api/auth/profile', {
+    method: 'DELETE'
+  });
+}
+
 export function logoutSession() {
   return apiRequest<void>('/api/auth/logout', {
     method: 'POST'

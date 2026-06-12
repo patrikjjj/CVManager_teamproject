@@ -127,7 +127,7 @@ export function App() {
                   to="/profile"
                   className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                 >
-                  <Icon name="settings" size={17} />
+                  <Icon name="user" size={17} />
                   <span>Profile Settings</span>
                 </NavLink>
                 {isAdmin ? (

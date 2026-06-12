@@ -2,6 +2,7 @@ using CvManager.Auth.Dto;
 using CvManager.Auth.Service;
 using CvManager.Common.Exceptions;
 using CvManager.Common.Security;
+using CvManager.Cvs.Model;
 using CvManager.Data;
 using CvManager.Users.Model;
 using Microsoft.AspNetCore.Identity;
@@ -179,6 +180,26 @@ public class AuthServiceTests
 
         Assert.Equal("PROFILE_CURRENT_PASSWORD_INVALID", exception.Code);
         Assert.Equal(oldHash, dbContext.Users.Single(u => u.Id == user.Id).PasswordHash);
+    }
+
+    [Fact]
+    public void DeleteAccount_SoftDeletesUserAndPreventsLogin()
+    {
+        using var dbContext = TestDbContextFactory.Create();
+        var user = AddUser(dbContext, "user@example.com", "Test User", "CorrectPassword123!", new Role { Name = AppRoles.User });
+        dbContext.Cvs.Add(new Cv { Owner = user, OwnerUserId = user.Id, Title = "Test CV" });
+        dbContext.SaveChanges();
+        var service = CreateService(dbContext);
+
+        service.DeleteAccount(user.Id);
+
+        var stored = dbContext.Users.Single(u => u.Id == user.Id);
+        Assert.NotNull(stored.DeletedAt);
+        Assert.NotNull(dbContext.Cvs.Single(cv => cv.OwnerUserId == user.Id).DeletedAt);
+        Assert.Equal(
+            "AUTH_INVALID",
+            Assert.Throws<BadRequestException>(() =>
+                service.Login(new LoginRequest("user@example.com", "CorrectPassword123!"))).Code);
     }
 
     private UserAccount AddUser(

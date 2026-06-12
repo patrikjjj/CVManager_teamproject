@@ -420,6 +420,12 @@ export function CvEditPage() {
       const titleChanged = titleToSave !== lastSavedTitleRef.current;
       const contentChanged = contentSnapshot !== lastSavedContentRef.current;
 
+      if (!targetCvId && totalCvsForUser >= maxCvsPerUser) {
+        setAutosaveStatus('paused');
+        setAutosaveMessage(`You reached the CV limit. Admin settings allow up to ${maxCvsPerUser} CVs per user.`);
+        return;
+      }
+
       if (!targetCvId) {
         setAutosaveStatus('saving');
         setAutosaveMessage('Saving...');
@@ -449,10 +455,6 @@ export function CvEditPage() {
           // top status terse rather than repeating the full sentence there.
           const basicsHasError = Object.keys(basicsFieldErrors(normalizedContent)).length > 0;
           setAutosaveMessage(basicsHasError ? 'Not saved — check the highlighted fields.' : validationMessage);
-          return;
-        }
-
-        if (!draft.cvId && totalCvsForUser >= maxCvsPerUser) {
           return;
         }
 

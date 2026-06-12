@@ -406,4 +406,29 @@ describe('CvEditPage autosave', () => {
     });
     await screen.findByText('CV details');
   });
+
+  it('autosave skips creating a new CV when the user is already at the limit', async () => {
+    cvApiMocks.listCvs.mockImplementation(async ({ archived }) => ({
+      items: [],
+      page: 1,
+      size: 1,
+      totalItems: archived ? 0 : 5,
+      totalPages: 1
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Over-limit CV' } });
+
+    // Wait longer than the autosave debounce to confirm it never fires.
+    await new Promise(resolve => setTimeout(resolve, 1300));
+
+    expect(cvApiMocks.createCv).not.toHaveBeenCalled();
+  });
 });

@@ -27,7 +27,7 @@ public class OpenAiCompatibleAiService : IAiService
         _options = options;
     }
 
-    public async Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
+    public async Task<AiCompletion> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
     {
         var request = new ChatCompletionRequest
         {
@@ -60,7 +60,17 @@ public class OpenAiCompatibleAiService : IAiService
                 throw new BadRequestException("AI provider returned an empty response", "AI_EMPTY_RESPONSE");
             }
 
-            return text.Trim();
+            // The provider reports authoritative token counts in the "usage" block; record them
+            // rather than estimating. Missing usage falls back to zero so a quirky provider does
+            // not break the call.
+            var usage = completion?.Usage;
+            var tokens = new AiTokenCount(
+                usage?.PromptTokens ?? 0,
+                usage?.CompletionTokens ?? 0,
+                usage?.TotalTokens ?? 0);
+            var model = string.IsNullOrWhiteSpace(completion?.Model) ? _options.Model : completion!.Model!;
+
+            return new AiCompletion(text.Trim(), tokens, model);
         }
         catch (HttpRequestException exception)
         {
@@ -90,6 +100,10 @@ public class OpenAiCompatibleAiService : IAiService
     private sealed record ChatCompletionResponse
     {
         public List<Choice>? Choices { get; init; }
+
+        public string? Model { get; init; }
+
+        public Usage? Usage { get; init; }
     }
 
     private sealed record Choice
@@ -100,5 +114,19 @@ public class OpenAiCompatibleAiService : IAiService
     private sealed record ResponseMessage
     {
         public string? Content { get; init; }
+    }
+
+    // OpenAI returns token counts under snake_case keys, so they need explicit names
+    // (the camelCase serializer policy would not map them).
+    private sealed record Usage
+    {
+        [JsonPropertyName("prompt_tokens")]
+        public int PromptTokens { get; init; }
+
+        [JsonPropertyName("completion_tokens")]
+        public int CompletionTokens { get; init; }
+
+        [JsonPropertyName("total_tokens")]
+        public int TotalTokens { get; init; }
     }
 }

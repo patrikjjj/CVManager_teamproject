@@ -38,6 +38,11 @@ public class ExceptionHandlingMiddleware
             await WriteAsync(context, StatusCodes.Status403Forbidden,
                 ErrorResponse.Of(exception.Message, exception.Code, Array.Empty<string>()));
         }
+        catch (TooManyRequestsException exception)
+        {
+            await WriteAsync(context, StatusCodes.Status429TooManyRequests,
+                ErrorResponse.Of(exception.Message, exception.Code, Array.Empty<string>()));
+        }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Unhandled exception");

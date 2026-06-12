@@ -164,6 +164,13 @@ through a single `AccessibleCvs` filter), so changing an ID in the URL
 (`/api/cvs/{id}`) cannot leak another user's CV. AI actions reuse the same
 ownership gate.
 
+### Soft Deletes
+
+Application delete actions are soft deletes. Users and CVs are marked with a
+`deleted_at` timestamp and hidden from normal reads instead of being removed from
+the database. Deleting a user account also soft-deletes that user's CVs so the
+records remain available for audit or recovery.
+
 ### Security tradeoffs
 
 - **Session cookie, not a bearer token.** Keeping auth in an HTTP-only cookie

@@ -196,8 +196,8 @@ public class CvOwnershipTests
     public void CvListReturnsRequestedPageWithMetadata()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Alice Alpha CV", "uploads/alice-alpha.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Alice Beta CV", "uploads/alice-beta.html", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, AliceId, "Alice Alpha CV", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Alice Beta CV", DateTime.Now.AddMinutes(2));
 
         var page = harness.CvService.ListCvs(
             AliceId,
@@ -236,9 +236,9 @@ public class CvOwnershipTests
     public void CvSearchStaysScopedAndPaginatesResults()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Shared Search One", "uploads/shared-one.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Shared Search Two", "uploads/shared-two.html", DateTime.Now.AddMinutes(2));
-        AddCv(harness.DbContext, BobId, "Shared Search Bob", "uploads/shared-bob.html", DateTime.Now.AddMinutes(3));
+        AddCv(harness.DbContext, AliceId, "Shared Search One", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Shared Search Two", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, BobId, "Shared Search Bob", DateTime.Now.AddMinutes(3));
 
         var page = harness.CvService.SearchCvsPage(
             "Shared Search",
@@ -259,8 +259,8 @@ public class CvOwnershipTests
     public void CvSortingIsAppliedBeforePagination()
     {
         var harness = CreateHarness();
-        AddCv(harness.DbContext, AliceId, "Charlie CV", "uploads/charlie.html", DateTime.Now.AddMinutes(1));
-        AddCv(harness.DbContext, AliceId, "Bravo CV", "uploads/bravo.html", DateTime.Now.AddMinutes(2));
+        AddCv(harness.DbContext, AliceId, "Charlie CV", DateTime.Now.AddMinutes(1));
+        AddCv(harness.DbContext, AliceId, "Bravo CV", DateTime.Now.AddMinutes(2));
 
         var page = harness.CvService.ListCvs(
             AliceId,
@@ -334,14 +334,40 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void OwnerDeleteRemovesCvAndItsSuggestions()
+    public void OwnerDeleteSoftDeletesCvAndKeepsSuggestions()
     {
         var harness = CreateHarness();
 
         harness.CvService.DeleteCv(2, BobId, requesterIsAdmin: false);
 
-        Assert.False(harness.DbContext.Cvs.Any(cv => cv.Id == 2));
-        Assert.False(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
+        var deleted = harness.DbContext.Cvs.Single(cv => cv.Id == 2);
+        Assert.NotNull(deleted.DeletedAt);
+        Assert.True(harness.DbContext.AiSuggestions.Any(suggestion => suggestion.CvId == 2));
+        Assert.Empty(harness.CvService.ListCvs(
+            BobId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: false,
+            new PageRequest()).Items);
+        Assert.Equal(
+            "CV_NOT_FOUND",
+            Assert.Throws<NotFoundException>(() => harness.CvService.GetCv(2, BobId, requesterIsAdmin: false)).Code);
+    }
+
+    [Fact]
+    public void CvLimitIgnoresSoftDeletedCvs()
+    {
+        var harness = CreateHarness();
+        harness.AppSettingsService.UpdateSetting(AppSettingKeys.CvMaxPerUser, new AppSettingUpdateRequest("1"));
+        harness.CvService.DeleteCv(1, AliceId, requesterIsAdmin: false);
+
+        var created = harness.CvService.CreateCv(
+            new CvCreateRequest("Alice Replacement CV", AliceId, null),
+            AliceId,
+            requesterIsAdmin: false);
+
+        Assert.Equal("Alice Replacement CV", created.Title);
+        Assert.Equal(AliceId, created.OwnerUserId);
     }
 
     [Fact]
@@ -595,7 +621,12 @@ public class CvOwnershipTests
             settings,
             setting => Assert.Equal(AppSettingKeys.ApplicationDisplayName, setting.Key),
             setting => Assert.Equal(AppSettingKeys.AiEnabled, setting.Key),
-            setting => Assert.Equal(AppSettingKeys.CvMaxPerUser, setting.Key));
+            setting => Assert.Equal(AppSettingKeys.CvMaxPerUser, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenTrackingEnabled, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitMode, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitPeriod, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitPerUser, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitGlobal, setting.Key));
         Assert.DoesNotContain(settings, setting => setting.Key == "admin.email");
         Assert.DoesNotContain(settings, setting => string.IsNullOrWhiteSpace(setting.DisplayName));
     }
@@ -626,6 +657,26 @@ public class CvOwnershipTests
         Assert.Equal("Talent Desk", runtimeSettings.ApplicationDisplayName);
         Assert.False(runtimeSettings.AiEnabled);
         Assert.Equal(3, runtimeSettings.MaxCvsPerUser);
+        Assert.Equal("SETTING_INVALID", exception.Code);
+    }
+
+    [Fact]
+    public void AppSettingsUpdateNormalizesEnumValueAndRejectsUnknownOnes()
+    {
+        var harness = CreateHarness();
+
+        // An allowed value is accepted case-insensitively and stored in its canonical form.
+        var mode = harness.AppSettingsService.UpdateSetting(
+            AppSettingKeys.AiTokenLimitMode,
+            new AppSettingUpdateRequest(" HARD "));
+
+        var exception = Assert.Throws<BadRequestException>(
+            () => harness.AppSettingsService.UpdateSetting(
+                AppSettingKeys.AiTokenLimitMode,
+                new AppSettingUpdateRequest("sometimes")));
+
+        Assert.Equal(AiTokenLimitModes.Hard, mode.Value);
+        Assert.Equal("hard", harness.AppSettingsService.GetAiTokenLimitMode());
         Assert.Equal("SETTING_INVALID", exception.Code);
     }
 
@@ -700,7 +751,7 @@ public class CvOwnershipTests
             });
     }
 
-    private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, string path, DateTime updatedAt)
+    private static void AddCv(AppDbContext dbContext, long ownerUserId, string title, DateTime updatedAt)
     {
         var owner = dbContext.Users.Single(user => user.Id == ownerUserId);
         dbContext.Cvs.Add(new Cv
@@ -708,7 +759,6 @@ public class CvOwnershipTests
             Owner = owner,
             OwnerUserId = owner.Id,
             Title = title,
-            UploadedHtmlFilePath = path,
             CreatedAt = updatedAt,
             UpdatedAt = updatedAt
         });
@@ -724,8 +774,8 @@ public class CvOwnershipTests
 
     private sealed class FixedAiService : IAiService
     {
-        public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null) =>
-            Task.FromResult("Fixed suggestion");
+        public Task<AiCompletion> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null) =>
+            Task.FromResult(new AiCompletion("Fixed suggestion", new AiTokenCount(10, 5, 15), "test-model"));
     }
 
     private sealed class FixedCurrentUserAccessor : ICurrentUserAccessor

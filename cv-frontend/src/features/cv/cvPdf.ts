@@ -15,6 +15,10 @@ import { CvDocument } from './CvDocument';
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
+// Content can spill a few millimetres past one page purely from rounding when the
+// capture is scaled to A4 width. Only start a second page once the leftover is
+// clearly real content, otherwise a one-page CV gets a blank trailing page.
+const PAGE_OVERFLOW_TOLERANCE_MM = 12;
 // `.doc` native width in CSS pixels (see styles.css `.doc { width: 794px }`).
 const DOC_WIDTH_PX = 794;
 const WATERMARK_FILE_SUFFIX = 'watermarked';
@@ -73,7 +77,7 @@ function createPdfFromCanvas(canvas: HTMLCanvasElement, options?: { watermarked?
   if (options?.watermarked) addWatermark(pdf);
   heightLeft -= A4_HEIGHT_MM;
 
-  while (heightLeft > 0) {
+  while (heightLeft > PAGE_OVERFLOW_TOLERANCE_MM) {
     position -= A4_HEIGHT_MM;
     pdf.addPage();
     pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);

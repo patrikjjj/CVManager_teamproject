@@ -63,8 +63,7 @@ public class CvService
         var page = PageCvs(FilterCvs(scopedOwnerUserId, archived)
             .Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term)
-                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term))), pageRequest ?? new PageRequest());
+                || cv.Owner.DisplayName.ToLower().Contains(term)), pageRequest ?? new PageRequest());
 
         return page.Items.ToList();
     }
@@ -85,8 +84,7 @@ public class CvService
             var term = q.Trim().ToLower();
             query = query.Where(cv => cv.Title.ToLower().Contains(term)
                 || cv.Owner.Email.ToLower().Contains(term)
-                || cv.Owner.DisplayName.ToLower().Contains(term)
-                || (cv.UploadedHtmlFilePath != null && cv.UploadedHtmlFilePath.ToLower().Contains(term)));
+                || cv.Owner.DisplayName.ToLower().Contains(term));
         }
 
         return PageCvs(query, pageRequest);
@@ -96,7 +94,7 @@ public class CvService
     {
         var ownerUserId = requesterUserId;
 
-        var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId)
+        var owner = _dbContext.Users.FirstOrDefault(u => u.Id == ownerUserId && u.DeletedAt == null)
             ?? throw new NotFoundException("Owner user not found", "USER_NOT_FOUND");
 
         EnsureCvLimitAllows(owner.Id);
@@ -205,14 +203,13 @@ public class CvService
     public void DeleteCv(long id, long requesterUserId, bool requesterIsAdmin)
     {
         var cv = FindAccessibleCv(id, requesterUserId, requesterIsAdmin);
-        _dbContext.AiSuggestions.RemoveRange(_dbContext.AiSuggestions.Where(s => s.CvId == id));
-        _dbContext.Cvs.Remove(cv);
+        cv.DeletedAt = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
         _dbContext.SaveChanges();
     }
 
     public Cv FindCv(long id)
     {
-        return _dbContext.Cvs.Include(cv => cv.Owner).FirstOrDefault(cv => cv.Id == id)
+        return _dbContext.Cvs.Include(cv => cv.Owner).FirstOrDefault(cv => cv.Id == id && cv.DeletedAt == null)
             ?? throw new NotFoundException("CV not found", "CV_NOT_FOUND");
     }
 
@@ -229,7 +226,7 @@ public class CvService
     private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)
     {
         var query = _dbContext.Cvs.AsNoTracking()
-            .Where(cv => cv.IsArchived == archived);
+            .Where(cv => cv.DeletedAt == null && cv.IsArchived == archived);
 
         if (ownerUserId.HasValue)
         {
@@ -302,7 +299,7 @@ public class CvService
     private void EnsureCvLimitAllows(long ownerUserId)
     {
         var maxCvsPerUser = _appSettingsService.GetMaxCvsPerUser();
-        var currentCount = _dbContext.Cvs.Count(cv => cv.OwnerUserId == ownerUserId);
+        var currentCount = _dbContext.Cvs.Count(cv => cv.OwnerUserId == ownerUserId && cv.DeletedAt == null);
 
         if (currentCount >= maxCvsPerUser)
         {

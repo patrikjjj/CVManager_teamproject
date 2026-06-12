@@ -70,20 +70,19 @@ CV endpoints for authenticated users, scoped to the caller's own CVs:
 ```text
 GET  /api/cvs
 GET  /api/cvs/{id}
-GET  /api/cvs/{id}/html
 GET  /api/cvs/search?q=alice
 POST /api/cvs
-POST /api/cvs/upload
 PUT  /api/cvs/{id}
-POST /api/cvs/legacy-preview
-```
-
-Upload expects `multipart/form-data` fields:
-
-```text
-ownerUserId
-title
-file
+PUT  /api/cvs/{id}/content
+PUT  /api/cvs/{id}/sections/summary
+PUT  /api/cvs/{id}/sections/education
+PUT  /api/cvs/{id}/sections/work-experience
+PUT  /api/cvs/{id}/sections/skills
+PUT  /api/cvs/{id}/sections/languages
+PUT  /api/cvs/{id}/sections/links
+POST /api/cvs/{id}/archive
+POST /api/cvs/{id}/restore
+DELETE /api/cvs/{id}
 ```
 
 Admin panel endpoints:
@@ -100,7 +99,9 @@ AI placeholder endpoints:
 
 ```text
 GET  /api/cvs/{cvId}/ai-actions/suggestions
-POST /api/cvs/{cvId}/ai-actions/improve-summary
+POST /api/cvs/{cvId}/ai-actions/improve-section
+POST /api/cvs/{cvId}/ai-actions/evaluate-fit
+PATCH /api/cvs/{cvId}/ai-actions/suggestions/{suggestionId}
 ```
 
 Default local database connection string (`appsettings.json`, overridable via the
@@ -122,5 +123,4 @@ CvManager.Api/
     Migrations/V*.sql       schema + seed + password hash migration
   Auth/  Users/  Cvs/  Ai/  Admin/  Common/
                             feature areas (Controller / Service / Dto / Model / Mapper)
-  uploads/                  demo CV HTML files
 ```

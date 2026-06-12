@@ -15,7 +15,7 @@ const pitchItems = [
   {
     icon: 'shield' as const,
     title: 'Private by default',
-    text: 'Your CVs are only visible to you and your admins.'
+    text: 'Your CVs are private — only you can see them.'
   }
 ];
 

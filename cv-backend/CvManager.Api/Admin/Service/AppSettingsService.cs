@@ -34,7 +34,43 @@ public class AppSettingsService
             IntegerType,
             "5",
             MinValue: 1,
-            MaxValue: 100)
+            MaxValue: 100),
+        new(
+            AppSettingKeys.AiTokenTrackingEnabled,
+            "AI token tracking",
+            "Records the tokens each AI call consumes and enforces the limits below.",
+            BooleanType,
+            "true"),
+        new(
+            AppSettingKeys.AiTokenLimitMode,
+            "AI limit mode",
+            "What happens when a limit is reached: 'hard' rejects the call, 'soft' allows it but flags it.",
+            TextType,
+            AiTokenLimitModes.Soft,
+            AllowedValues: [AiTokenLimitModes.Hard, AiTokenLimitModes.Soft]),
+        new(
+            AppSettingKeys.AiTokenLimitPeriod,
+            "AI limit period",
+            "The window over which token usage is measured before it resets: 'daily' or 'monthly'.",
+            TextType,
+            AiTokenLimitPeriods.Monthly,
+            AllowedValues: [AiTokenLimitPeriods.Daily, AiTokenLimitPeriods.Monthly]),
+        new(
+            AppSettingKeys.AiTokenLimitPerUser,
+            "AI token limit per user",
+            "Maximum tokens a single user may consume per period. 0 means no per-user limit.",
+            IntegerType,
+            "0",
+            MinValue: 0,
+            MaxValue: 1_000_000_000),
+        new(
+            AppSettingKeys.AiTokenLimitGlobal,
+            "AI token limit (global)",
+            "Maximum tokens all users combined may consume per period. 0 means no global limit.",
+            IntegerType,
+            "0",
+            MinValue: 0,
+            MaxValue: 1_000_000_000)
     ];
 
     private static readonly Dictionary<string, AppSettingDefinition> DefinitionsByKey =
@@ -97,6 +133,31 @@ public class AppSettingsService
     public int GetMaxCvsPerUser()
     {
         return int.Parse(GetValue(FindDefinition(AppSettingKeys.CvMaxPerUser)));
+    }
+
+    public bool IsAiTokenTrackingEnabled()
+    {
+        return bool.Parse(GetValue(FindDefinition(AppSettingKeys.AiTokenTrackingEnabled)));
+    }
+
+    public string GetAiTokenLimitMode()
+    {
+        return GetValue(FindDefinition(AppSettingKeys.AiTokenLimitMode));
+    }
+
+    public string GetAiTokenLimitPeriod()
+    {
+        return GetValue(FindDefinition(AppSettingKeys.AiTokenLimitPeriod));
+    }
+
+    public int GetAiTokenLimitPerUser()
+    {
+        return int.Parse(GetValue(FindDefinition(AppSettingKeys.AiTokenLimitPerUser)));
+    }
+
+    public int GetAiTokenLimitGlobal()
+    {
+        return int.Parse(GetValue(FindDefinition(AppSettingKeys.AiTokenLimitGlobal)));
     }
 
     private static AppSettingDefinition FindDefinition(string key)
@@ -182,6 +243,15 @@ public class AppSettingsService
             throw InvalidSettingValue(definition);
         }
 
+        // For enum-style settings, accept only the allowed values (case-insensitively) and
+        // store the canonical spelling so callers can compare with ordinal equality.
+        if (definition.AllowedValues != null)
+        {
+            var canonical = definition.AllowedValues
+                .FirstOrDefault(allowed => string.Equals(allowed, value, StringComparison.OrdinalIgnoreCase));
+            return canonical ?? throw InvalidSettingValue(definition);
+        }
+
         return value;
     }
 
@@ -208,5 +278,6 @@ public class AppSettingsService
         string DefaultValue,
         int? MaxLength = null,
         int? MinValue = null,
-        int? MaxValue = null);
+        int? MaxValue = null,
+        string[]? AllowedValues = null);
 }

@@ -1,8 +1,9 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorMessage } from '../../components/ErrorMessage';
-import { FormField } from '../../components/FormField';
 import { LoadingState } from '../../components/LoadingState';
+import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
 import { Icon } from '../../components/Icon';
 import { Roles } from '../auth/roles';
@@ -22,11 +23,25 @@ type ModalState =
 
 const roleOptions = [Roles.User, Roles.Admin];
 
+const roleDescriptions: Record<string, string> = {
+  [Roles.User]: 'Can create and manage their own CVs.',
+  [Roles.Admin]: 'Full access, including managing users and workspace settings.'
+};
+
 function initialsFor(user: User) {
   const source = (user.displayName || user.email).trim();
   const parts = source.split(/[\s.\-_@]+/).filter(Boolean);
   const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : source.slice(0, 2);
   return letters.toUpperCase() || '?';
+}
+
+type SortKey = 'user' | 'role' | 'createdAt';
+type SortDirection = 'asc' | 'desc';
+
+function compareUsers(a: User, b: User, key: SortKey) {
+  if (key === 'user') return (a.displayName || a.email).localeCompare(b.displayName || b.email);
+  if (key === 'role') return (a.roles[0] ?? '').localeCompare(b.roles[0] ?? '');
+  return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
 }
 
 export function UsersPage() {
@@ -35,6 +50,18 @@ export function UsersPage() {
   const [error, setError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
   const [filter, setFilter] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('createdAt');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  function handleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      // Newest-first reads better as a default for dates; names/roles start A–Z.
+      setSortDirection(key === 'createdAt' ? 'desc' : 'asc');
+    }
+  }
 
   async function loadUsers() {
     setError('');
@@ -63,6 +90,29 @@ export function UsersPage() {
       )
     : users;
 
+  const sortedUsers = [...visibleUsers].sort((a, b) => {
+    const result = compareUsers(a, b, sortKey);
+    return sortDirection === 'asc' ? result : -result;
+  });
+
+  function sortableHeader(key: SortKey, label: string, className?: string) {
+    const active = sortKey === key;
+    return (
+      <th className={className} aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className={`table-sort${active ? ' active' : ''}`} onClick={() => handleSort(key)}>
+          {label}
+          <Icon
+            name="chevD"
+            size={13}
+            strokeWidth={2.4}
+            className="table-sort-ind"
+            style={active && sortDirection === 'asc' ? { transform: 'rotate(180deg)' } : undefined}
+          />
+        </button>
+      </th>
+    );
+  }
+
   return (
     <section className="page-section">
       <PageHeader
@@ -89,24 +139,24 @@ export function UsersPage() {
               />
             </div>
           </div>
-          <table>
+          <table className="users-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Created</th>
+                {sortableHeader('user', 'User')}
+                {sortableHeader('role', 'Role')}
+                {sortableHeader('createdAt', 'Created')}
                 <th className="td-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {visibleUsers.length === 0 ? (
+              {sortedUsers.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="td-mut">No users match your search.</td>
                 </tr>
               ) : (
-                visibleUsers.map((user) => (
+                sortedUsers.map((user) => (
                   <tr key={user.id}>
-                    <td>
+                    <td className="user-col">
                       <div className="user-cell">
                         <span className="avatar">{initialsFor(user)}</span>
                         <span className="user-meta">
@@ -115,11 +165,11 @@ export function UsersPage() {
                         </span>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Role">
                       <span className="role-pill">{user.roles.join(', ')}</span>
                     </td>
-                    <td className="td-mut">{formatDateTime(user.createdAt)}</td>
-                    <td className="td-actions">
+                    <td className="td-mut" data-label="Created">{formatDateTime(user.createdAt)}</td>
+                    <td className="td-actions" data-label="Actions">
                       <div className="row-actions">
                         <button
                           type="button"
@@ -195,7 +245,10 @@ function RoleUserModal({
   }
 
   return (
-    <Modal title={`Change Role: ${user.displayName}`} onCancel={onCancel}>
+    <Modal ariaLabel={`Change role for ${user.displayName}`} onClose={submitting ? () => undefined : onCancel}>
+      <div className="panel-header">
+        <h3>Change role</h3>
+      </div>
       <form className="form-stack" onSubmit={handleSubmit}>
         {error ? <ErrorMessage message={error} /> : null}
         <div className="user-cell">
@@ -205,20 +258,24 @@ function RoleUserModal({
             <span>{user.email}</span>
           </span>
         </div>
-        <FormField label="Role" htmlFor="user-role">
-          <select
-            id="user-role"
-            className="text-input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            {roleOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </FormField>
+        <fieldset className="choice-field role-choice">
+          <legend>Role</legend>
+          {roleOptions.map((option) => (
+            <label key={option} className={`role-card${role === option ? ' selected' : ''}`}>
+              <input
+                type="radio"
+                name="user-role"
+                value={option}
+                checked={role === option}
+                onChange={() => setRole(option)}
+              />
+              <span className="role-card-text">
+                <strong>{option}</strong>
+                <span>{roleDescriptions[option]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <div className="page-actions">
           <Button type="submit" disabled={submitting}>
             {submitting ? 'Saving...' : 'Save role'}
@@ -244,54 +301,28 @@ function DeleteUserModal({
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function handleConfirm() {
     setSubmitting(true);
     setError('');
     try {
       await onSubmit();
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Could not delete user');
-    } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Modal title={`Delete User: ${user.displayName}`} onCancel={onCancel}>
-      <form className="form-stack" onSubmit={handleSubmit}>
-        {error ? <ErrorMessage message={error} /> : null}
-        <p className="muted">Do you want to delete user {user.displayName}? The account will be hidden from admins and blocked from signing in.</p>
-        <div className="page-actions">
-          <Button type="submit" disabled={submitting}>
-            {submitting ? 'Deleting...' : 'Delete User'}
-          </Button>
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function Modal({
-  title,
-  onCancel,
-  children
-}: {
-  title: string;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
-      <div className="modal-card" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
-        <div className="panel-header">
-          <h3>{title}</h3>
-        </div>
-        {children}
-      </div>
-    </div>
+    <ConfirmDialog
+      title="Delete this user?"
+      itemName={`${user.displayName} (${user.email})`}
+      confirmLabel="Delete user"
+      loading={submitting}
+      error={error}
+      onConfirm={handleConfirm}
+      onCancel={onCancel}
+    >
+      <p>{user.displayName} will be hidden from admins and blocked from signing in.</p>
+    </ConfirmDialog>
   );
 }

@@ -21,6 +21,8 @@ const A4_HEIGHT_MM = 297;
 const PAGE_OVERFLOW_TOLERANCE_MM = 12;
 // `.doc` native width in CSS pixels (see styles.css `.doc { width: 794px }`).
 const DOC_WIDTH_PX = 794;
+const WATERMARK_FILE_SUFFIX = 'watermarked';
+const WATERMARK_TEXT = 'CV MANAGER';
 
 function sanitizeFilename(name: string) {
   const cleaned = name
@@ -49,9 +51,46 @@ async function waitForAssets(node: HTMLElement) {
   );
 }
 
+function addWatermark(pdf: jsPDF) {
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(32);
+  pdf.setTextColor(210, 215, 222);
+
+  for (let y = 55; y < A4_HEIGHT_MM + 70; y += 70) {
+    for (let x = -20; x < A4_WIDTH_MM + 90; x += 95) {
+      pdf.text(WATERMARK_TEXT, x, y, { angle: -35, align: 'center' });
+    }
+  }
+}
+
+function createPdfFromCanvas(canvas: HTMLCanvasElement, options?: { watermarked?: boolean }) {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const imgWidth = A4_WIDTH_MM;
+  const imgHeight = (canvas.height * imgWidth) / canvas.width;
+  const imgData = canvas.toDataURL('image/png');
+
+  // Place the capture at full A4 width; if it is taller than one page, add
+  // further pages by shifting the same image up by one page height each time.
+  let heightLeft = imgHeight;
+  let position = 0;
+  pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+  if (options?.watermarked) addWatermark(pdf);
+  heightLeft -= A4_HEIGHT_MM;
+
+  while (heightLeft > PAGE_OVERFLOW_TOLERANCE_MM) {
+    position -= A4_HEIGHT_MM;
+    pdf.addPage();
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    if (options?.watermarked) addWatermark(pdf);
+    heightLeft -= A4_HEIGHT_MM;
+  }
+
+  return pdf;
+}
+
 /**
  * Render the CV preview off-screen, capture it, and trigger an immediate
- * download of the matching A4 PDF. Used by both the dashboard overflow menu and
+ * download of matching A4 PDFs. Used by both the dashboard overflow menu and
  * the CV preview screen so the output is identical from either entry point.
  */
 export async function downloadCvPdf(cv: Cv): Promise<void> {
@@ -84,25 +123,9 @@ export async function downloadCvPdf(cv: Cv): Promise<void> {
       logging: false
     });
 
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const imgWidth = A4_WIDTH_MM;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    const imgData = canvas.toDataURL('image/png');
-
-    // Place the capture at full A4 width; if it is taller than one page, add
-    // further pages by shifting the same image up by one page height each time.
-    let heightLeft = imgHeight;
-    let position = 0;
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-    heightLeft -= A4_HEIGHT_MM;
-    while (heightLeft > PAGE_OVERFLOW_TOLERANCE_MM) {
-      position -= A4_HEIGHT_MM;
-      pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-      heightLeft -= A4_HEIGHT_MM;
-    }
-
-    pdf.save(`${sanitizeFilename(cv.title)}.pdf`);
+    const baseFilename = sanitizeFilename(cv.title);
+    createPdfFromCanvas(canvas).save(`${baseFilename}.pdf`);
+    createPdfFromCanvas(canvas, { watermarked: true }).save(`${baseFilename}-${WATERMARK_FILE_SUFFIX}.pdf`);
   } finally {
     root.unmount();
     host.remove();

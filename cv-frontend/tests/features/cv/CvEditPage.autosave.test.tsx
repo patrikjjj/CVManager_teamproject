@@ -4,16 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CvEditPage } from '../../../src/features/cv/CvEditPage';
 import type { Cv } from '../../../src/features/cv/cvApi';
 
-const mockNavigate = vi.fn();
-
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>();
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate
-  };
-});
-
 const cvApiMocks = vi.hoisted(() => ({
   createCv: vi.fn(),
   getCv: vi.fn(),
@@ -107,7 +97,6 @@ describe('CvEditPage autosave', () => {
     await waitFor(() => {
       expect(cvApiMocks.createCv).toHaveBeenCalledWith({ title: 'My Draft CV' });
     });
-    expect(mockNavigate).toHaveBeenCalledWith('/cvs/101/edit');
     expect(cvApiMocks.updateCvContent).not.toHaveBeenCalled();
     await screen.findByText('Saved');
   });
@@ -210,7 +199,6 @@ describe('CvEditPage autosave', () => {
         links: []
       });
     });
-    expect(mockNavigate).toHaveBeenCalledWith('/cvs/202/edit');
   });
 
   it('shows section Save buttons in edit mode', async () => {

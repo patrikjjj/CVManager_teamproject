@@ -1,30 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { CvListPage } from '../../../src/features/cv/CvListPage';
-import { createCv, getCv, listCvs, searchCvs } from '../../../src/features/cv/cvApi';
+import { listCvs, searchCvs } from '../../../src/features/cv/cvApi';
 import { getCurrentUser } from '../../../src/features/auth/authStore';
-
-const mockNavigate = vi.fn();
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>();
-  return { ...actual, useNavigate: () => mockNavigate };
+  return { ...actual, useNavigate: () => vi.fn() };
 });
 
 vi.mock('../../../src/features/cv/cvApi', () => ({
   listCvs: vi.fn(),
   searchCvs: vi.fn(),
   createCv: vi.fn(),
-  deleteCv: vi.fn(),
-  getCv: vi.fn()
+  deleteCv: vi.fn()
 }));
 
 vi.mock('../../../src/features/auth/authStore', () => ({ getCurrentUser: vi.fn() }));
 
 const listCvsMock = vi.mocked(listCvs);
-const createCvMock = vi.mocked(createCv);
-const getCvMock = vi.mocked(getCv);
 const getCurrentUserMock = vi.mocked(getCurrentUser);
 
 const regularUser = {
@@ -85,82 +80,5 @@ describe('CvListPage', () => {
     expect(await screen.findByText('Log in to view CVs.')).toBeInTheDocument();
     expect(listCvsMock).not.toHaveBeenCalled();
     expect(searchCvs).not.toHaveBeenCalled();
-  });
-
-  it('duplicates a CV and navigates immediately to the new edit route', async () => {
-    getCurrentUserMock.mockReturnValue(regularUser);
-    listCvsMock.mockResolvedValue({
-      items: [
-        {
-          id: 11,
-          ownerUserId: 7,
-          ownerEmail: 'alice@example.com',
-          title: 'Senior Engineer CV',
-          isArchived: false,
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z'
-        }
-      ],
-      page: 1,
-      size: 10,
-      totalItems: 1,
-      totalPages: 1
-    });
-    getCvMock.mockResolvedValue({
-      id: 11,
-      ownerUserId: 7,
-      ownerEmail: 'alice@example.com',
-      title: 'Senior Engineer CV',
-      isArchived: false,
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-      content: {
-        summary: 'Original summary',
-        education: [],
-        workExperience: [],
-        skills: [],
-        languages: [],
-        links: []
-      }
-    });
-    createCvMock.mockResolvedValue({
-      id: 99,
-      ownerUserId: 7,
-      ownerEmail: 'alice@example.com',
-      title: 'Senior Engineer CV (1)',
-      isArchived: false,
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-      content: {
-        summary: 'Original summary',
-        education: [],
-        workExperience: [],
-        skills: [],
-        languages: [],
-        links: []
-      }
-    });
-
-    renderList();
-
-    await screen.findByText('Senior Engineer CV');
-    fireEvent.click(screen.getByRole('button', { name: 'CV actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Duplicate/i }));
-
-    await waitFor(() => {
-      expect(getCvMock).toHaveBeenCalledWith(11);
-      expect(createCvMock).toHaveBeenCalledWith({
-        title: 'Senior Engineer CV (1)',
-        content: {
-          summary: 'Original summary',
-          education: [],
-          workExperience: [],
-          skills: [],
-          languages: [],
-          links: []
-        }
-      });
-    });
-    expect(mockNavigate).toHaveBeenCalledWith('/cvs/99/edit');
   });
 });

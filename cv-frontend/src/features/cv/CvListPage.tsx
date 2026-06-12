@@ -180,11 +180,14 @@ export function CvListPage() {
     setError('');
     try {
       const source = await getCv(cv.id);
-      const duplicated = await createCv({
+      await createCv({
         title: duplicateTitle(cv.title, cvs.map((item) => item.title)),
         content: source.content
       });
-      navigate(`/cvs/${duplicated.id}/edit`);
+      await loadCvs(1);
+      if (page !== 1) {
+        setPage(1);
+      }
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Duplicate failed');
     } finally {

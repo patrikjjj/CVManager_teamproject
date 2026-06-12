@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { MouseEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -8,12 +8,39 @@ import { PageHeader } from '../../components/PageHeader';
 import { Toast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
+import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
 import { getCurrentUser } from '../auth/authStore';
-import { createCv, CvListItem, CvSortBy, deleteCv, getCv, listCvs, searchCvs, SortDirection } from './cvApi';
+import {
+  archiveCv,
+  createCv,
+  CvListItem,
+  CvSortBy,
+  deleteCv,
+  getCv,
+  listCvs,
+  restoreCv,
+  searchCvs,
+  SortDirection
+} from './cvApi';
 import { downloadCvPdf } from './cvPdf';
 import { getStoredCvAccent } from './cvTheme';
 
 const PAGE_SIZE = 5;
+type CvFilter = 'active' | 'archived' | 'all';
+
+function getPageSize(filter: CvFilter, maxCvsPerUser: number) {
+  return filter === 'all' ? maxCvsPerUser : PAGE_SIZE;
+}
+
+function orderCvs(items: CvListItem[], filter: CvFilter) {
+  if (filter !== 'all') {
+    return items;
+  }
+
+  const activeItems = items.filter((item) => !item.isArchived);
+  const archivedItems = items.filter((item) => item.isArchived);
+  return [...activeItems, ...archivedItems];
+}
 
 function duplicateTitle(title: string, existingTitles: string[]) {
   const baseTitle = title.replace(/\s\(\d+\)$/u, '').trim() || 'Untitled CV';
@@ -60,8 +87,9 @@ export function CvListPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [notice, setNotice] = useState('');
+  const [noticeTone, setNoticeTone] = useState<'success' | 'info' | 'danger'>('success');
   const [query, setQuery] = useState('');
-  const [archived, setArchived] = useState(false);
+  const [filter, setFilter] = useState<CvFilter>('active');
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -71,11 +99,37 @@ export function CvListPage() {
   const [error, setError] = useState('');
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [statusChangeId, setStatusChangeId] = useState<number | null>(null);
+  const [maxCvsPerUser, setMaxCvsPerUser] = useState(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
+  const [totalCvsForUser, setTotalCvsForUser] = useState(0);
+  const archived = filter === 'archived' ? true : filter === 'active' ? false : undefined;
   const loadRequestId = useRef(0);
 
   useEffect(() => {
     loadCvs();
   }, [archived, page, sortBy, sortDirection, query]);
+
+  useEffect(() => {
+    let active = true;
+    getRuntimeSettings()
+      .then((settings) => {
+        if (active) {
+          setMaxCvsPerUser(settings.maxCvsPerUser);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMaxCvsPerUser(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    void refreshUserTotalCvCount();
+  }, [currentUser?.userId]);
 
   async function loadCvs(targetPage = page) {
     const requestId = loadRequestId.current + 1;
@@ -98,7 +152,7 @@ export function CvListPage() {
         ? await searchCvs(activeQuery, listParams(targetPage))
         : await listCvs(listParams(targetPage));
       if (requestId !== loadRequestId.current) return;
-      setCvs(response.items);
+      setCvs(orderCvs(response.items, filter));
       setTotalItems(response.totalItems);
       setTotalPages(response.totalPages);
     } catch (exception) {
@@ -119,19 +173,21 @@ export function CvListPage() {
   }
 
   function listParams(targetPage: number) {
+    const size = getPageSize(filter, maxCvsPerUser);
+
     return {
-      archived,
+      ...(archived === undefined ? {} : { archived }),
       ownerUserId: currentUser?.userId,
       page: targetPage,
-      size: PAGE_SIZE,
+      size,
       sortBy,
       sortDirection
     };
   }
 
-  function handleArchivedChange(nextArchived: boolean) {
+  function handleFilterChange(nextFilter: CvFilter) {
     setPage(1);
-    setArchived(nextArchived);
+    setFilter(nextFilter);
   }
 
   function handleSortChange(value: string) {
@@ -161,6 +217,7 @@ export function CvListPage() {
   useEffect(() => {
     const handedOver = (location.state as { notice?: string } | null)?.notice;
     if (handedOver) {
+      setNoticeTone('info');
       setNotice(handedOver);
       window.history.replaceState({ ...window.history.state, usr: null }, '');
     }
@@ -182,6 +239,8 @@ export function CvListPage() {
       await deleteCv(target.id);
       setPendingDelete(null);
       await loadCvs();
+      await refreshUserTotalCvCount();
+      setNoticeTone('success');
       setNotice(`Deleted "${target.title}".`);
     } catch (exception) {
       setDeleteError(exception instanceof Error ? exception.message : 'Delete failed');
@@ -203,6 +262,35 @@ export function CvListPage() {
     }
   }
 
+  async function handleStatusChange(cv: CvListItem) {
+    setOpenMenu(null);
+    setStatusChangeId(cv.id);
+    setError('');
+
+    try {
+      if (cv.isArchived) {
+        await restoreCv(cv.id);
+        setNoticeTone('success');
+        setNotice(`Restored "${cv.title}".`);
+      } else {
+        await archiveCv(cv.id);
+        setNoticeTone('success');
+        setNotice(`Archived "${cv.title}".`);
+      }
+
+      const nextPage = cvs.length === 1 && page > 1 ? page - 1 : page;
+      if (nextPage !== page) {
+        setPage(nextPage);
+      } else {
+        await loadCvs(nextPage);
+      }
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : cv.isArchived ? 'Restore failed' : 'Archive failed');
+    } finally {
+      setStatusChangeId(null);
+    }
+  }
+
   async function handleDuplicate(cv: CvListItem) {
     setOpenMenu(null);
     setDuplicatingId(cv.id);
@@ -214,6 +302,7 @@ export function CvListPage() {
         content: source.content
       });
       await loadCvs(1);
+      await refreshUserTotalCvCount();
       if (page !== 1) {
         setPage(1);
       }
@@ -229,13 +318,40 @@ export function CvListPage() {
   const scope = currentUser?.displayName?.trim() || currentUser?.email || 'your account';
   const activeSort = `${sortBy}:${sortDirection}`;
 
+  async function refreshUserTotalCvCount() {
+    if (!currentUser?.userId) {
+      setTotalCvsForUser(0);
+      return;
+    }
+
+    try {
+      const [activePage, archivedPage] = await Promise.all([
+        listCvs({ ownerUserId: currentUser.userId, archived: false, page: 1, size: 1 }),
+        listCvs({ ownerUserId: currentUser.userId, archived: true, page: 1, size: 1 })
+      ]);
+      setTotalCvsForUser(activePage.totalItems + archivedPage.totalItems);
+    } catch {
+      // Keep the last known count when background refresh fails.
+    }
+  }
+
+  function handleCreateClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (totalCvsForUser < maxCvsPerUser) {
+      return;
+    }
+
+    event.preventDefault();
+    setNoticeTone('danger');
+    setNotice(`You reached the CV limit. Admin settings allow up to ${maxCvsPerUser} CVs per user.`);
+  }
+
   return (
     <section className="page-section">
       <PageHeader
-        title={archived ? 'Archived CVs' : 'My CVs'}
-        description={`${archived ? 'Archived' : 'Active'} CVs for ${scope}.`}
+        title={filter === 'archived' ? 'Archived CVs' : filter === 'all' ? 'All CVs' : 'My CVs'}
+        description={`${filter === 'archived' ? 'Archived' : filter === 'all' ? 'All' : 'Active'} CVs for ${scope}.`}
         actions={
-          <Link className="button primary" to="/upload">
+          <Link className="button primary" to="/upload" onClick={handleCreateClick}>
             <Icon name="plus" size={16} strokeWidth={2.2} /> New CV
           </Link>
         }
@@ -245,15 +361,22 @@ export function CvListPage() {
         <div className="segmented">
           <button
             type="button"
-            className={`segment${archived ? '' : ' active'}`}
-            onClick={() => handleArchivedChange(false)}
+            className={`segment${filter === 'all' ? ' active' : ''}`}
+            onClick={() => handleFilterChange('all')}
+          >
+            See all
+          </button>
+          <button
+            type="button"
+            className={`segment${filter === 'active' ? ' active' : ''}`}
+            onClick={() => handleFilterChange('active')}
           >
             Active
           </button>
           <button
             type="button"
-            className={`segment${archived ? ' active' : ''}`}
-            onClick={() => handleArchivedChange(true)}
+            className={`segment${filter === 'archived' ? ' active' : ''}`}
+            onClick={() => handleFilterChange('archived')}
           >
             Archived
           </button>
@@ -338,6 +461,16 @@ export function CvListPage() {
                           type="button"
                           className="menu-item"
                           role="menuitem"
+                          disabled={statusChangeId === cv.id}
+                          onClick={() => handleStatusChange(cv)}
+                        >
+                          <Icon name={cv.isArchived ? 'refresh' : 'archive'} size={15} />
+                          {statusChangeId === cv.id ? (cv.isArchived ? 'Restoring...' : 'Archiving...') : cv.isArchived ? 'Restore' : 'Archive'}
+                        </button>
+                        <button
+                          type="button"
+                          className="menu-item"
+                          role="menuitem"
                           disabled={duplicatingId === cv.id}
                           onClick={() => handleDuplicate(cv)}
                         >
@@ -378,7 +511,7 @@ export function CvListPage() {
               </article>
             ))}
 
-            <Link className="cv-new" to="/upload">
+            <Link className="cv-new" to="/upload" onClick={handleCreateClick}>
               <span className="cv-new-ic">
                 <Icon name="plus" size={20} strokeWidth={2} />
               </span>
@@ -429,7 +562,7 @@ export function CvListPage() {
         </ConfirmDialog>
       ) : null}
 
-      {notice ? <Toast message={notice} onDismiss={() => setNotice('')} /> : null}
+      {notice ? <Toast message={notice} tone={noticeTone} onDismiss={() => setNotice('')} /> : null}
     </section>
   );
 }

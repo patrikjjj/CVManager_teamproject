@@ -2,6 +2,23 @@
 
 Educational starter application for a one-week CV manager improvement project.
 
+## Scope Of This README
+
+- Repository-level overview and local setup.
+- High-level feature summary.
+- Pointers to backend/frontend READMEs for implementation details.
+
+## Features Overview
+
+- Cookie-based authentication with role claims (`USER`, `ADMIN`).
+- Structured CV editing with section-specific updates (summary, education, work experience, skills, languages, links).
+- AI assistant for section improvements and role-fit evaluation with explicit accept/dismiss workflow.
+- Runtime and admin-managed settings (`application.displayName`, `ai.enabled`, `cv.maxPerUser`).
+- Admin user management with role updates and soft-delete.
+- Paginated/sortable CV and user lists, CV search, archive/restore flows.
+
+For the full API contract and backend data model, see [cv-backend/README.md](cv-backend/README.md).
+
 ## Repository Structure
 
 ```text
@@ -79,9 +96,24 @@ The backend runs at:
 http://localhost:8080
 ```
 
-On first start it applies the embedded SQL migrations (`V1__initial_schema.sql`,
-`V2__seed_data.sql`, `V3__add_roles.sql`, `V3__hash_user_passwords.sql`,
-`V4__drop_admin_column.sql`) and records them in a `schema_history` table.
+On first start it applies the embedded SQL migrations in `cv-backend/CvManager.Api/Data/Migrations`
+and records them in a `schema_history` table. Current files:
+
+- `V1__initial_schema.sql`
+- `V2__seed_data.sql`
+- `V3__add_cv_archive_flag.sql`
+- `V3__add_roles.sql`
+- `V3__hash_user_passwords.sql`
+- `V4__drop_admin_column.sql`
+- `V5__manage_application_settings.sql`
+- `V5__structured_cv_content.sql`
+- `V6__seed_mock_users_and_cvs.sql`
+- `V7__repair_cv_content_columns.sql`
+- `V7__soft_delete_users.sql`
+- `V8__drop_legacy_cv_html_upload_column.sql`
+- `V8__ai_token_usage.sql`
+- `V8__enforce_admin_only_roles.sql`
+- `V9__soft_delete_cvs.sql`
 
 ## Frontend
 
@@ -151,18 +183,15 @@ Roles are stored in the database (`role` and `user_role` tables) and are the
 **single source of truth** for authorization. Two roles exist: `USER` and
 `ADMIN`. On login the user's roles are read from the database and written into
 the cookie as role claims; both endpoint authorization
-(`[Authorize(Roles = "ADMIN")]`) and CV ownership bypass read from those role
-claims. There is no longer an `admin` boolean column or an `admin.email`
-configuration override — migration `V4__drop_admin_column.sql` removes the
-column once `V3__add_roles.sql` has seeded the roles.
+(`[Authorize(Roles = "ADMIN")]`) and user-management rules read from those role
+claims. Migration `V4__drop_admin_column.sql` completes the move away from the
+legacy admin flag after `V3__add_roles.sql` seeds the role data.
 
 ### Ownership
 
-Regular users can only see and edit their own CVs; `ADMIN` users can access all
-CVs. Ownership is enforced server-side in `CvService` (every read/write path goes
-through a single `AccessibleCvs` filter), so changing an ID in the URL
-(`/api/cvs/{id}`) cannot leak another user's CV. AI actions reuse the same
-ownership gate.
+CV APIs are scoped to the current session user. Ownership is enforced server-side
+in `CvService`, so changing an ID in the URL (`/api/cvs/{id}`) cannot leak
+another user's CV. AI actions reuse the same ownership gate.
 
 ### Soft Deletes
 
@@ -196,17 +225,25 @@ records remain available for audit or recovery.
   this is acceptable for the educational starter but would need adding for real
   use.
 
-## Useful API Calls
+## Key API Calls
+
+See the backend README for the full endpoint list. A few useful starting points:
 
 ```text
+GET  http://localhost:8080/api/health
 POST http://localhost:8080/api/auth/login
+DELETE http://localhost:8080/api/auth/profile
 GET  http://localhost:8080/api/cvs
 GET  http://localhost:8080/api/cvs/search?q=Alice
 GET  http://localhost:8080/api/cvs/1
-GET  http://localhost:8080/api/cvs/1/html
-POST http://localhost:8080/api/cvs/upload
+PUT  http://localhost:8080/api/cvs/1/content
+PUT  http://localhost:8080/api/cvs/1/sections/summary
+POST http://localhost:8080/api/cvs/1/archive
+POST http://localhost:8080/api/cvs/1/restore
+GET  http://localhost:8080/api/settings
 GET  http://localhost:8080/api/admin/settings
-POST http://localhost:8080/api/cvs/1/ai-actions/improve-summary
+GET  http://localhost:8080/api/admin/token-usage
+POST http://localhost:8080/api/cvs/1/ai-actions/improve-section
 ```
 
 ## Reset Local Database

@@ -93,7 +93,7 @@ function buildCvListQuery(params: CvListParams = {}) {
   return query.toString();
 }
 
-export function listCvs(params: CvListParams = {}) {
+export function listCvs(params: CvListParams) {
   const query = buildCvListQuery(params);
   return apiRequest<PageResponse<CvListItem>>(`/api/cvs${query ? `?${query}` : ''}`);
 }

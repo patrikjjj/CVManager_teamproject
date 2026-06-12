@@ -1,6 +1,21 @@
 # CV Backend (.NET)
 
-ASP.NET Core backend for the educational CV Manager starter application.
+ASP.NET Core backend for the educational CV Manager application.
+
+## Scope Of This README
+
+- Backend runtime and local setup.
+- API surface documented from current controllers.
+- Data and migrations overview.
+- AI behavior and configuration details.
+
+## Major Features
+
+- Auth uses HTTP-only cookies and role claims for `USER` and `ADMIN` access.
+- CV editing is structured: list, search, create, update, archive, restore, and soft-delete.
+- AI actions create suggestions first and only write back when a user accepts them.
+- Admin settings control runtime behavior such as `application.displayName`, `ai.enabled`, and `cv.maxPerUser`.
+- Admin user management includes role updates, token-usage reporting, and soft-delete.
 
 ## Run Locally
 
@@ -10,117 +25,176 @@ Start PostgreSQL from the repository root:
 docker compose up -d db
 ```
 
-Then run the backend:
+Run the backend:
 
 ```bash
 cd cv-backend/CvManager.Api
 dotnet run
 ```
 
-The project targets **.NET 10**.
-
-The backend runs at:
-
-```text
-http://localhost:8080
-```
+The project targets .NET 10 and serves on `http://localhost:8080`.
 
 Health check:
 
 ```text
-GET http://localhost:8080/api/health
+GET /api/health
 ```
 
 ## API
 
-Demo login:
+### Authentication (`/api/auth`)
 
-```http
-POST /api/auth/login
-Content-Type: application/json
+- `POST /api/auth/login`
+- `POST /api/auth/register`
+- `GET /api/auth/me`
+- `PUT /api/auth/profile`
+- `DELETE /api/auth/profile`
+- `POST /api/auth/logout`
 
-{
-  "email": "alice@example.com",
-  "password": "user123"
-}
-```
+Authentication uses an HTTP-only cookie (`cv-manager-session`).
 
-The demo users still use `admin123` or `user123` for login, but those values are
-stored as ASP.NET Core Identity password hashes after
-`V3__hash_user_passwords.sql` runs. The migration converts the seeded demo rows;
-unknown local plaintext users should be reset or manually updated.
+### Runtime Settings (`/api/settings`)
 
-Seeded demo accounts:
+- `GET /api/settings` (anonymous)
 
-```text
-admin@example.com / admin123
-alice@example.com / user123
-bob@example.com / user123
-charlie@example.com / user123
-dana@example.com / user123
-erin@example.com / user123
-frank@example.com / user123
-```
+Returns:
 
-The demo database includes 3-5 mock CVs per seeded user, respecting the default
-`cv.maxPerUser = 5` application setting.
+- `applicationDisplayName`
+- `aiEnabled`
+- `maxCvsPerUser`
 
-CV endpoints for authenticated users, scoped to the caller's own CVs:
+### CVs (`/api/cvs`)
 
-```text
-GET  /api/cvs
-GET  /api/cvs/{id}
-GET  /api/cvs/search?q=alice
-POST /api/cvs
-PUT  /api/cvs/{id}
-PUT  /api/cvs/{id}/content
-PUT  /api/cvs/{id}/sections/summary
-PUT  /api/cvs/{id}/sections/education
-PUT  /api/cvs/{id}/sections/work-experience
-PUT  /api/cvs/{id}/sections/skills
-PUT  /api/cvs/{id}/sections/languages
-PUT  /api/cvs/{id}/sections/links
-POST /api/cvs/{id}/archive
-POST /api/cvs/{id}/restore
-DELETE /api/cvs/{id}
-```
+- `GET /api/cvs`
+- `GET /api/cvs/search`
+- `GET /api/cvs/{id}`
+- `POST /api/cvs`
+- `PUT /api/cvs/{id}`
+- `PUT /api/cvs/{id}/content`
+- `PUT /api/cvs/{id}/sections/summary`
+- `PUT /api/cvs/{id}/sections/education`
+- `PUT /api/cvs/{id}/sections/work-experience`
+- `PUT /api/cvs/{id}/sections/skills`
+- `PUT /api/cvs/{id}/sections/languages`
+- `PUT /api/cvs/{id}/sections/links`
+- `POST /api/cvs/{id}/archive`
+- `POST /api/cvs/{id}/restore`
+- `DELETE /api/cvs/{id}`
 
-Admin panel endpoints:
+Notes:
 
-```text
-GET /api/admin/settings
-PUT /api/admin/settings/{key}
-GET /api/users
-PUT /api/users/{id}/roles
-DELETE /api/users/{id}
-```
+- CV list/search supports pagination and sorting query params: `page`, `size`,
+  `sortBy`, `sortDirection`.
+- CV list/search also supports `archived`.
+- `GET /api/cvs/search` uses `q` for term search (title/owner email/owner display name).
+- CV access is ownership-scoped to the current user.
 
-AI placeholder endpoints:
+### AI Actions (`/api/cvs/{cvId}/ai-actions`)
 
-```text
-GET  /api/cvs/{cvId}/ai-actions/suggestions
-POST /api/cvs/{cvId}/ai-actions/improve-section
-POST /api/cvs/{cvId}/ai-actions/evaluate-fit
-PATCH /api/cvs/{cvId}/ai-actions/suggestions/{suggestionId}
-```
+- `GET /api/cvs/{cvId}/ai-actions/suggestions`
+- `POST /api/cvs/{cvId}/ai-actions/improve-section`
+- `POST /api/cvs/{cvId}/ai-actions/evaluate-fit`
+- `PATCH /api/cvs/{cvId}/ai-actions/suggestions/{suggestionId}`
 
-Default local database connection string (`appsettings.json`, overridable via the
-`ConnectionStrings__Default` environment variable):
+How it works:
+
+- AI actions create suggestions with status `PENDING`.
+- Suggestions are only written back to CV content when the user explicitly marks
+  a suggestion as `ACCEPTED`.
+- Marking as `DISMISSED` keeps content unchanged.
+- AI actions are blocked when admin setting `ai.enabled` is `false`.
+
+### Admin (`/api/admin/settings`, `/api/users`)
+
+Requires admin role.
+
+Settings endpoints:
+
+- `GET /api/admin/settings`
+- `PUT /api/admin/settings/{key}`
+- `GET /api/admin/token-usage`
+
+Supported setting keys:
+
+- `application.displayName`
+- `ai.enabled`
+- `cv.maxPerUser`
+
+Token usage endpoint notes:
+
+- Supports optional query filters: `userId`, `actionType`, `model`, `status`,
+  `from`, `to`.
+- Returns aggregate totals and recent matching AI usage records.
+
+User management endpoints:
+
+- `GET /api/users`
+- `PUT /api/users/{id}/roles`
+- `DELETE /api/users/{id}`
+
+`DELETE /api/users/{id}` is a soft-delete (`deleted_at` set), and admins cannot
+self-delete.
+
+## AI Provider Configuration
+
+AI options are configured in the `Ai` configuration section (`appsettings` or
+environment variables):
+
+- `Ai__ApiKey`
+- `Ai__BaseUrl` (default `https://api.openai.com/v1/`)
+- `Ai__Model` (default `gpt-4o-mini`)
+
+Provider behavior:
+
+- When `Ai__ApiKey` is present, the backend uses the OpenAI-compatible
+  `chat/completions` provider.
+- When `Ai__ApiKey` is empty, the backend uses the built-in mock provider.
+
+## Data And Migrations
+
+Default local connection string:
 
 ```text
 Host=localhost;Port=5432;Database=cvmanager;Username=cvmanager;Password=cvmanager
 ```
 
+Migrations are SQL files embedded from `Data/Migrations` and applied on startup.
+
+Current migration files:
+
+- `V1__initial_schema.sql`
+- `V2__seed_data.sql`
+- `V3__add_cv_archive_flag.sql`
+- `V3__add_roles.sql`
+- `V3__hash_user_passwords.sql`
+- `V4__drop_admin_column.sql`
+- `V5__manage_application_settings.sql`
+- `V5__structured_cv_content.sql`
+- `V6__seed_mock_users_and_cvs.sql`
+- `V7__repair_cv_content_columns.sql`
+- `V7__soft_delete_users.sql`
+- `V8__drop_legacy_cv_html_upload_column.sql`
+- `V8__ai_token_usage.sql`
+- `V8__enforce_admin_only_roles.sql`
+- `V9__soft_delete_cvs.sql`
+
+The filenames are the migration identity recorded in `schema_history`; several
+version numbers intentionally have multiple files.
+
 ## Project Layout
 
 ```text
 CvManager.Api/
-  Program.cs                application setup (DI, JSON, CORS, migrations)
-  appsettings.json          configuration
+  Program.cs                application setup (DI, JSON, CORS, auth, migrations)
+  appsettings.json          local defaults
   Data/
-    AppDbContext.cs         EF Core mapping to the schema
-    SqlMigrator.cs          runner for the embedded SQL scripts
-    Migrations/V*.sql       schema + seed + password hash migration
-  Auth/  Users/  Cvs/  Ai/  Admin/  Common/
-                            feature areas (Controller / Service / Dto / Model / Mapper)
+    AppDbContext.cs         EF Core model
+    SqlMigrator.cs          SQL migration runner
+    Migrations/V*.sql       versioned schema/seed migrations
+  Auth/                     auth endpoints and service
+  Cvs/                      CV CRUD, structured content, archive/search/pagination
+  Ai/                       AI action API and provider integration
+  Admin/                    runtime and admin settings API
+  Users/                    admin user management API
+  Common/                   shared validation, exceptions, security, pagination
 ```

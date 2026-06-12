@@ -108,6 +108,19 @@ const paths: Record<string, JSX.Element> = {
       <path d="M5 18.5h14" />
     </>
   ),
+  archive: (
+    <>
+      <path d="M4.5 7.5h15" />
+      <path d="M6.5 7.5V18a1.5 1.5 0 001.5 1.5h8A1.5 1.5 0 0017.5 18V7.5" />
+      <path d="M9 11.5h6" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M19 8.5V5h-3.5" />
+      <path d="M19 5l-3.4 3.4a6.5 6.5 0 10.8 7.5" />
+    </>
+  ),
   dots: (
     <g fill="currentColor" stroke="none">
       <circle cx="5.5" cy="12" r="1.45" />

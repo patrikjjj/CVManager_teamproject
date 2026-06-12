@@ -3,10 +3,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CvEditPage } from '../../../src/features/cv/CvEditPage';
 import type { Cv } from '../../../src/features/cv/cvApi';
+import { getCurrentUser } from '../../../src/features/auth/authStore';
 
 const cvApiMocks = vi.hoisted(() => ({
   createCv: vi.fn(),
+  deleteCv: vi.fn(),
   getCv: vi.fn(),
+  listCvs: vi.fn(),
   updateCvContent: vi.fn(),
   updateCvTitle: vi.fn(),
   updateSummarySection: vi.fn(),
@@ -19,7 +22,9 @@ const cvApiMocks = vi.hoisted(() => ({
 
 vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: cvApiMocks.createCv,
+  deleteCv: cvApiMocks.deleteCv,
   getCv: cvApiMocks.getCv,
+  listCvs: cvApiMocks.listCvs,
   updateCvContent: cvApiMocks.updateCvContent,
   updateCvTitle: cvApiMocks.updateCvTitle,
   updateSummarySection: cvApiMocks.updateSummarySection,
@@ -30,14 +35,18 @@ vi.mock('../../../src/features/cv/cvApi', () => ({
   updateLinksSection: cvApiMocks.updateLinksSection
 }));
 
+vi.mock('../../../src/features/auth/authStore', () => ({ getCurrentUser: vi.fn() }));
+
 vi.mock('../../../src/app/settingsApi', () => ({
   DEFAULT_RUNTIME_SETTINGS: {
     applicationDisplayName: 'CV Manager',
-    aiEnabled: true
+    aiEnabled: true,
+    maxCvsPerUser: 5
   },
   getRuntimeSettings: vi.fn().mockResolvedValue({
     applicationDisplayName: 'CV Manager',
-    aiEnabled: true
+    aiEnabled: true,
+    maxCvsPerUser: 5
   })
 }));
 
@@ -46,6 +55,8 @@ vi.mock('../../../src/features/ai/aiApi', () => ({
   evaluateFit: vi.fn(),
   updateSuggestionStatus: vi.fn()
 }));
+
+const getCurrentUserMock = vi.mocked(getCurrentUser);
 
 function buildCv(overrides: Partial<Cv> = {}): Cv {
   return {
@@ -76,6 +87,14 @@ describe('CvEditPage autosave', () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    getCurrentUserMock.mockReturnValue({
+      userId: 1,
+      email: 'alice@example.com',
+      displayName: 'Alice',
+      admin: false,
+      roles: ['USER']
+    });
+    cvApiMocks.listCvs.mockResolvedValue({ items: [], page: 1, size: 1, totalItems: 0, totalPages: 0 });
   });
 
   it('autosaves a newly created CV draft after typing a title', async () => {
@@ -296,5 +315,122 @@ describe('CvEditPage autosave', () => {
         links: []
       });
     });
+  });
+
+  it('deletes an autosaved draft when cancel is clicked on a new CV', async () => {
+    cvApiMocks.createCv.mockResolvedValue(buildCv({ id: 303, title: 'Draft to delete' }));
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/" element={<div>CV list</div>} />
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Draft to delete' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.createCv).toHaveBeenCalledWith({ title: 'Draft to delete' });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await waitFor(() => {
+      expect(cvApiMocks.deleteCv).toHaveBeenCalledWith('303');
+    });
+    await screen.findByText('CV list');
+  });
+
+  it('restores original title and content when cancel is clicked on an existing CV', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+    cvApiMocks.updateCvTitle.mockImplementation(async (_id: string, title: string) =>
+      buildCv({ title })
+    );
+    cvApiMocks.updateCvContent.mockImplementation(async (_id: string, nextContent) =>
+      buildCv({ content: nextContent })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id" element={<div>CV details</div>} />
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Changed title' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Summary/i }));
+    fireEvent.change(screen.getByPlaceholderText(/2.?4 sentences/i), { target: { value: 'Changed summary' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvTitle).toHaveBeenCalledWith('42', 'Changed title');
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Changed summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvTitle).toHaveBeenLastCalledWith('42', 'Existing CV');
+      expect(cvApiMocks.updateCvContent).toHaveBeenLastCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Initial summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+    await screen.findByText('CV details');
+  });
+
+  it('autosave skips creating a new CV when the user is already at the limit', async () => {
+    cvApiMocks.listCvs.mockImplementation(async ({ archived }) => ({
+      items: [],
+      page: 1,
+      size: 1,
+      totalItems: archived ? 0 : 5,
+      totalPages: 1
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Over-limit CV' } });
+
+    // Wait longer than the autosave debounce to confirm it never fires.
+    await new Promise(resolve => setTimeout(resolve, 1300));
+
+    expect(cvApiMocks.createCv).not.toHaveBeenCalled();
   });
 });

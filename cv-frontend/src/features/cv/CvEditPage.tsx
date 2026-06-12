@@ -7,6 +7,7 @@ import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
+import { getCurrentUser } from '../auth/authStore';
 import { AiSuggestion, CvSection, evaluateFit, improveSection, parseSectionEntries, parseSummarySuggestion, updateSuggestionStatus } from '../ai/aiApi';
 import { RoleEvaluationButton } from '../ai/RoleEvaluationButton';
 import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
@@ -14,7 +15,8 @@ import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import { CvDocument, CvPaperPreview } from './CvDocument';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent, updateCvTitle
+  createCv, deleteCv, getCv, listCvs, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
+  updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 import { cvAccentOptions, getStoredCvAccent, saveStoredCvAccent } from './cvTheme';
 import type { CvAccent } from './cvTheme';
@@ -291,6 +293,7 @@ export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isEdit = !!id;
+  const currentUser = getCurrentUser();
 
   const isDesktop = useMediaQuery('(min-width: 980px)');
   const [activeTab, setActiveTab] = useState<ActiveTab>('basics');
@@ -299,6 +302,8 @@ export function CvEditPage() {
   const [content, setContent] = useState<CvContent>(emptyContent());
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
   const [persistedCvId, setPersistedCvId] = useState<string | null>(id ?? null);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
   const [autosaveMessage, setAutosaveMessage] = useState('');
@@ -307,7 +312,9 @@ export function CvEditPage() {
   const [error, setError] = useState('');
 
   const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+  const [maxCvsPerUser, setMaxCvsPerUser] = useState(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
   const [settingsLoading, setSettingsLoading] = useState(true);
+  const [totalCvsForUser, setTotalCvsForUser] = useState(0);
   const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
   const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
   const [improveModalSection, setImproveModalSection] = useState<EditableSection | ''>('');
@@ -323,6 +330,10 @@ export function CvEditPage() {
   const lastSavedContentRef = useRef(autosaveContentSnapshot(emptyContent()));
   const autosaveInFlightRef = useRef(false);
   const autosaveQueuedRef = useRef(false);
+  const cancelInProgressRef = useRef(false);
+  const initialRouteCvIdRef = useRef(id ?? null);
+  const initialTitleRef = useRef('');
+  const initialContentRef = useRef<CvContent>(emptyContent());
   const latestDraftRef = useRef({
     cvId: id ?? null,
     title: '',
@@ -366,6 +377,9 @@ export function CvEditPage() {
       setContent(emptyContent());
       setLoading(false);
       setPersistedCvId(null);
+      initialRouteCvIdRef.current = null;
+      initialTitleRef.current = '';
+      initialContentRef.current = emptyContent();
       lastSavedTitleRef.current = '';
       lastSavedContentRef.current = autosaveContentSnapshot(emptyContent());
       setAutosaveStatus('idle');
@@ -380,6 +394,9 @@ export function CvEditPage() {
         setTitle(cv.title);
         setContent(loadedContent);
         setPersistedCvId(String(cv.id));
+        initialRouteCvIdRef.current = String(cv.id);
+        initialTitleRef.current = cv.title;
+        initialContentRef.current = loadedContent;
         setCvAccent(getStoredCvAccent(cv.id));
         lastSavedTitleRef.current = cv.title;
         lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
@@ -396,11 +413,49 @@ export function CvEditPage() {
   useEffect(() => {
     let active = true;
     getRuntimeSettings()
-      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
-      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
+      .then((settings) => {
+        if (active) {
+          setAiEnabled(settings.aiEnabled);
+          setMaxCvsPerUser(settings.maxCvsPerUser);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+          setMaxCvsPerUser(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
+        }
+      })
       .finally(() => { if (active) setSettingsLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!currentUser?.userId) {
+      setTotalCvsForUser(0);
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.all([
+      listCvs({ ownerUserId: currentUser.userId, archived: false, page: 1, size: 1 }),
+      listCvs({ ownerUserId: currentUser.userId, archived: true, page: 1, size: 1 })
+    ])
+      .then(([activePage, archivedPage]) => {
+        if (active) {
+          setTotalCvsForUser(activePage.totalItems + archivedPage.totalItems);
+        }
+      })
+      .catch(() => {
+        // Keep the last known count if the background refresh fails.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.userId]);
 
   useEffect(() => {
     latestDraftRef.current = { cvId: currentCvId || null, title, content };
@@ -414,7 +469,7 @@ export function CvEditPage() {
   }, [isDesktop, activeTab]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || cancelling || cancelInProgressRef.current) return;
     if (!currentCvId && !hasDraftInput(title, content)) {
       setAutosaveStatus('idle');
       setAutosaveMessage('');
@@ -426,9 +481,13 @@ export function CvEditPage() {
     }, AUTOSAVE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [currentCvId, title, content, loading]);
+  }, [currentCvId, title, content, loading, totalCvsForUser, maxCvsPerUser]);
 
   async function runAutosave() {
+    if (cancelInProgressRef.current) {
+      return;
+    }
+
     if (autosaveInFlightRef.current) {
       autosaveQueuedRef.current = true;
       return;
@@ -456,6 +515,12 @@ export function CvEditPage() {
       const contentSnapshot = JSON.stringify(normalizedContent);
       const titleChanged = titleToSave !== lastSavedTitleRef.current;
       const contentChanged = contentSnapshot !== lastSavedContentRef.current;
+
+      if (!targetCvId && totalCvsForUser >= maxCvsPerUser) {
+        setAutosaveStatus('paused');
+        setAutosaveMessage(`You reached the CV limit. Admin settings allow up to ${maxCvsPerUser} CVs per user.`);
+        return;
+      }
 
       if (!targetCvId) {
         setAutosaveStatus('saving');
@@ -505,12 +570,73 @@ export function CvEditPage() {
       setAutosaveMessage(ex instanceof Error ? ex.message : 'Autosave failed');
     } finally {
       autosaveInFlightRef.current = false;
-      if (autosaveQueuedRef.current) {
+      if (autosaveQueuedRef.current && !cancelInProgressRef.current) {
         autosaveQueuedRef.current = false;
         window.setTimeout(() => {
           void runAutosave();
         }, AUTOSAVE_DELAY_MS);
+      } else {
+        autosaveQueuedRef.current = false;
       }
+    }
+  }
+
+  async function waitForAutosaveToSettle() {
+    let attempts = 0;
+    while (autosaveInFlightRef.current && attempts < 40) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 50);
+      });
+      attempts += 1;
+    }
+  }
+
+  async function handleCancel() {
+    if (cancelling) return;
+
+    setCancelling(true);
+    setError('');
+    cancelInProgressRef.current = true;
+    autosaveQueuedRef.current = false;
+
+    try {
+      await waitForAutosaveToSettle();
+
+      const currentDraftId = latestDraftRef.current.cvId ?? persistedCvId ?? id ?? null;
+
+      if (!initialRouteCvIdRef.current) {
+        if (currentDraftId) {
+          await deleteCv(currentDraftId);
+        }
+        navigate('/');
+        return;
+      }
+
+      const originalTitle = initialTitleRef.current;
+      const originalContent = initialContentRef.current;
+      const normalizedOriginalContent = normalizeAutosaveContent(originalContent);
+
+      await updateCvTitle(initialRouteCvIdRef.current, originalTitle);
+      await updateCvContent(initialRouteCvIdRef.current, normalizedOriginalContent);
+
+      setTitle(originalTitle);
+      setContent(originalContent);
+      setPersistedCvId(initialRouteCvIdRef.current);
+      latestDraftRef.current = {
+        cvId: initialRouteCvIdRef.current,
+        title: originalTitle,
+        content: originalContent
+      };
+      lastSavedTitleRef.current = originalTitle;
+      lastSavedContentRef.current = autosaveContentSnapshot(originalContent);
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Changes discarded');
+
+      navigate(`/cvs/${initialRouteCvIdRef.current}`);
+    } catch (ex) {
+      setError(ex instanceof Error ? ex.message : 'Cancel failed');
+      cancelInProgressRef.current = false;
+      setCancelling(false);
     }
   }
 
@@ -671,6 +797,11 @@ export function CvEditPage() {
 
       let targetCvId = currentCvId;
       if (!targetCvId) {
+        if (totalCvsForUser >= maxCvsPerUser) {
+          setSaving(false);
+          return;
+        }
+
         const cv = await createCv({ title: titleToSave });
         targetCvId = String(cv.id);
         setPersistedCvId(targetCvId);
@@ -826,11 +957,18 @@ export function CvEditPage() {
             evaluationRole={evalRole}
             onEvaluate={handleRoleEval}
           />
-          <Link className="button secondary" to={currentCvId ? `/cvs/${currentCvId}` : '/'}>
-            {currentCvId ? 'Close' : 'Cancel'}
-          </Link>
-          <Button type="submit" disabled={saving}>
-            {saving ? (currentCvId ? 'Opening…' : 'Creating…') : currentCvId ? 'Done' : 'Create CV'}
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              void handleCancel();
+            }}
+            disabled={saving || cancelling}
+          >
+            Cancel
+          </button>
+          <Button type="submit" disabled={saving || cancelling}>
+            {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
           </Button>
         </div>
       </header>

@@ -603,9 +603,11 @@ export function CvEditPage() {
       await waitForAutosaveToSettle();
 
       const currentDraftId = latestDraftRef.current.cvId ?? persistedCvId ?? id ?? null;
+      const draft = latestDraftRef.current;
 
       if (!initialRouteCvIdRef.current) {
-        if (currentDraftId) {
+        const hasChanges = Boolean(currentDraftId) || hasDraftInput(draft.title, draft.content);
+        if (hasChanges && currentDraftId) {
           await deleteCv(currentDraftId);
         }
         navigate('/');
@@ -615,9 +617,18 @@ export function CvEditPage() {
       const originalTitle = initialTitleRef.current;
       const originalContent = initialContentRef.current;
       const normalizedOriginalContent = normalizeAutosaveContent(originalContent);
+      const originalContentSnapshot = JSON.stringify(normalizedOriginalContent);
 
-      await updateCvTitle(initialRouteCvIdRef.current, originalTitle);
-      await updateCvContent(initialRouteCvIdRef.current, normalizedOriginalContent);
+      const titleChanged = lastSavedTitleRef.current !== originalTitle;
+      const contentChanged = lastSavedContentRef.current !== originalContentSnapshot;
+
+      if (titleChanged) {
+        await updateCvTitle(initialRouteCvIdRef.current, originalTitle);
+      }
+
+      if (contentChanged) {
+        await updateCvContent(initialRouteCvIdRef.current, normalizedOriginalContent);
+      }
 
       setTitle(originalTitle);
       setContent(originalContent);

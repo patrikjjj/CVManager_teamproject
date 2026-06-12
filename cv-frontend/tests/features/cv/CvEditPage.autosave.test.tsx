@@ -345,6 +345,25 @@ describe('CvEditPage autosave', () => {
     await screen.findByText('CV list');
   });
 
+  it('does not call delete when cancel is clicked on a new CV before autosave persists', async () => {
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/" element={<div>CV list</div>} />
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Unsaved draft' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await screen.findByText('CV list');
+
+    expect(cvApiMocks.createCv).not.toHaveBeenCalled();
+    expect(cvApiMocks.deleteCv).not.toHaveBeenCalled();
+  });
+
   it('restores original title and content when cancel is clicked on an existing CV', async () => {
     cvApiMocks.getCv.mockResolvedValue(buildCv());
     cvApiMocks.updateCvTitle.mockImplementation(async (_id: string, title: string) =>
@@ -407,6 +426,91 @@ describe('CvEditPage autosave', () => {
       });
     });
     await screen.findByText('CV details');
+  });
+
+  it('restores an autosaved existing CV even when the current draft matches the original', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+    cvApiMocks.updateCvContent.mockImplementation(async (_id: string, nextContent) =>
+      buildCv({ content: nextContent })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id" element={<div>CV details</div>} />
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Summary/i }));
+    const summaryInput = screen.getByPlaceholderText(/2.?4 sentences/i);
+    fireEvent.change(summaryInput, { target: { value: 'Autosaved summary' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Autosaved summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+
+    fireEvent.change(summaryInput, { target: { value: 'Initial summary' } });
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledTimes(2);
+      expect(cvApiMocks.updateCvContent).toHaveBeenLastCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Initial summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+    await screen.findByText('CV details');
+  });
+
+  it('does not call revert APIs when cancel is clicked on an unchanged existing CV', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id" element={<div>CV details</div>} />
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await screen.findByText('CV details');
+
+    expect(cvApiMocks.updateCvTitle).not.toHaveBeenCalled();
+    expect(cvApiMocks.updateCvContent).not.toHaveBeenCalled();
   });
 
   it('autosave skips creating a new CV when the user is already at the limit', async () => {

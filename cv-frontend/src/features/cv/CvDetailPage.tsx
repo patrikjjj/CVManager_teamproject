@@ -51,7 +51,7 @@ export function CvDetailPage() {
   }
 
   async function handleDelete() {
-    if (!cv || !window.confirm('Permanently delete this CV?')) return;
+    if (!cv || !window.confirm('Delete this CV? It will be hidden from the application but retained in the database.')) return;
     setRunningAction('delete');
     setActionError('');
     try {

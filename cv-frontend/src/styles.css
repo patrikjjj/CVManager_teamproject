@@ -310,21 +310,15 @@ h4 {
 }
 
 .theme-toggle {
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: var(--srf);
+  border: 1px solid var(--brd);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
 }
 
 .theme-toggle:hover {
   border-color: var(--acc);
   background: var(--acc);
   color: #fff;
-}
-
-:root[data-theme="dark"] .theme-toggle {
-  border-color: var(--brd);
-  background: var(--acc-soft);
-  color: var(--acc-ink);
 }
 
 .avatar {
@@ -389,6 +383,7 @@ h4 {
   display: grid;
   gap: 22px;
   max-width: var(--maxw, 1180px);
+  margin-inline: auto;
 }
 
 .page-section.narrow {

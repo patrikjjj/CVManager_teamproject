@@ -1,28 +1,40 @@
-using CvManager.Ai.Model;
+using CvManager.Common.Pagination;
 
 namespace CvManager.Admin.Dto;
 
 // Aggregate totals across the filtered usage set (computed over the full match, not just
-// the returned page of records).
+// the returned page of users).
 public record TokenUsageSummaryResponse(
     int TotalRecords,
     long PromptTokens,
     long CompletionTokens,
     long TotalTokens);
 
-public record TokenUsageRecordResponse(
-    long Id,
+// Record counts by status across the filtered set.
+public record TokenUsageStatusCountsResponse(
+    int Success,
+    int OverLimit,
+    int Blocked);
+
+// Per-user aggregate over the filtered set. LimitFlag is "hard" if any call was blocked,
+// "soft" if any was served while over the limit, otherwise null.
+public record TokenUsageUserBreakdownResponse(
     long UserId,
     string? UserEmail,
-    AiActionType ActionType,
-    string Model,
-    int PromptTokens,
-    int CompletionTokens,
-    int TotalTokens,
-    long? CvId,
-    string Status,
-    DateTime CreatedAt);
+    long PromptTokens,
+    long CompletionTokens,
+    long TotalTokens,
+    string? LimitFlag);
 
+// Per-model token total over the filtered set.
+public record TokenUsageModelBreakdownResponse(
+    string Model,
+    long TotalTokens);
+
+// Summary, status counts and top models are computed over the full filtered set; Users is
+// a single page of the per-user usage list, ordered by total tokens descending.
 public record TokenUsageReportResponse(
     TokenUsageSummaryResponse Summary,
-    IReadOnlyList<TokenUsageRecordResponse> Records);
+    TokenUsageStatusCountsResponse StatusCounts,
+    IReadOnlyList<TokenUsageModelBreakdownResponse> TopModels,
+    PageResponse<TokenUsageUserBreakdownResponse> Users);

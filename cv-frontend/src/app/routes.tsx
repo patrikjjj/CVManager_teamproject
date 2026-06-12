@@ -10,6 +10,7 @@ import { RequireRole } from '../features/auth/RequireRole';
 import { Roles } from '../features/auth/roles';
 import { UsersPage } from '../features/admin/UsersPage';
 import { SettingsPage } from '../features/admin/SettingsPage';
+import { TokenUsagePage } from '../features/admin/TokenUsagePage';
 import { ProfileSettingsPage } from '../features/auth/ProfileSettingsPage';
 
 export const router = createBrowserRouter([
@@ -40,6 +41,16 @@ export const router = createBrowserRouter([
           <RequireAuth>
             <RequireRole role={Roles.Admin}>
               <UsersPage />
+            </RequireRole>
+          </RequireAuth>
+        )
+      },
+      {
+        path: 'admin/token-usage',
+        element: (
+          <RequireAuth>
+            <RequireRole role={Roles.Admin}>
+              <TokenUsagePage />
             </RequireRole>
           </RequireAuth>
         )

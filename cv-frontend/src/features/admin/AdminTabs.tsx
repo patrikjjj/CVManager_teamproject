@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 
 const tabs = [
   { to: '/admin/users', label: 'Users' },
+  { to: '/admin/token-usage', label: 'Token usage' },
   { to: '/admin/settings', label: 'Settings' }
 ];
 

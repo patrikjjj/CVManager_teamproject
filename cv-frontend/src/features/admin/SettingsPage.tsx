@@ -10,6 +10,29 @@ import { AppSetting, listSettings, updateSetting } from './adminApi';
 const INTEGER_MIN = 1;
 const INTEGER_MAX = 100;
 
+// The settings API only exposes key/value/type, not the per-setting bounds or allowed
+// values the backend validates against. These overrides re-attach that metadata for the
+// settings whose range or options don't fit the generic stepper/text controls.
+type EnumOption = { value: string; label: string };
+
+const ENUM_OPTIONS: Record<string, EnumOption[]> = {
+  'ai.tokenLimit.mode': [
+    { value: 'soft', label: 'Soft' },
+    { value: 'hard', label: 'Hard' }
+  ],
+  'ai.tokenLimit.period': [
+    { value: 'daily', label: 'Daily' },
+    { value: 'monthly', label: 'Monthly' }
+  ]
+};
+
+// Integer settings whose range is too wide for the stepper; rendered as a numeric input
+// honoring the backend's bounds (0 means unlimited).
+const NUMERIC_BOUNDS: Record<string, { min: number; max: number }> = {
+  'ai.tokenLimit.perUser': { min: 0, max: 1_000_000_000 },
+  'ai.tokenLimit.global': { min: 0, max: 1_000_000_000 }
+};
+
 export function SettingsPage() {
   const [settings, setSettings] = useState<AppSetting[]>([]);
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
@@ -55,6 +78,45 @@ export function SettingsPage() {
 
   function renderControl(setting: AppSetting) {
     const value = draftValues[setting.key] ?? setting.value;
+
+    const enumOptions = ENUM_OPTIONS[setting.key];
+    if (enumOptions) {
+      return (
+        <div className="segmented" role="group" aria-label={setting.displayName}>
+          {enumOptions.map((option) => {
+            const selected = value === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                className={`segment${selected ? ' active' : ''}`}
+                aria-pressed={selected}
+                onClick={() => updateDraft(setting, option.value)}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    const bounds = NUMERIC_BOUNDS[setting.key];
+    if (bounds) {
+      return (
+        <input
+          className="text-input setting-input setting-number"
+          type="number"
+          inputMode="numeric"
+          aria-label={setting.displayName}
+          min={bounds.min}
+          max={bounds.max}
+          step={1}
+          value={value}
+          onChange={(event) => updateDraft(setting, event.target.value)}
+        />
+      );
+    }
 
     if (setting.valueType === 'boolean') {
       const on = value === 'true';

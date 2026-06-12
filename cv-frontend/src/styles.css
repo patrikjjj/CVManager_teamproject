@@ -2428,6 +2428,19 @@ tbody tr:hover td {
   border-color: var(--ok);
 }
 
+.tab-dot.error {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.editor-tab.has-error {
+  color: var(--danger);
+}
+
+.editor-tab.has-error .tab-dot {
+  border-color: var(--danger);
+}
+
 .editor-panel {
   display: grid;
   gap: 14px;

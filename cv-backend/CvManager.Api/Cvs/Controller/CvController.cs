@@ -24,7 +24,7 @@ public class CvController : ControllerBase
     [HttpGet]
     public PageResponse<CvListItemResponse> ListCvs(
         [FromQuery] long? ownerUserId,
-        [FromQuery] bool archived = false,
+        [FromQuery] bool? archived,
         [FromQuery] int page = 1,
         [FromQuery] int size = 10,
         [FromQuery] string? sortBy = null,
@@ -38,7 +38,7 @@ public class CvController : ControllerBase
     public PageResponse<CvListItemResponse> SearchCvs(
         [FromQuery] string q,
         [FromQuery] long? ownerUserId,
-        [FromQuery] bool archived = false,
+        [FromQuery] bool? archived,
         [FromQuery] int page = 1,
         [FromQuery] int size = 10,
         [FromQuery] string? sortBy = null,

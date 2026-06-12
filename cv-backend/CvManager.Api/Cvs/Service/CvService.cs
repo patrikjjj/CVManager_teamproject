@@ -31,7 +31,7 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin,
         long? ownerUserId,
-        bool archived,
+        bool? archived,
         PageRequest pageRequest)
     {
         var scopedOwnerUserId = requesterUserId;
@@ -49,7 +49,7 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin,
         long? ownerUserId,
-        bool archived,
+        bool? archived,
         PageRequest? pageRequest = null)
     {
         var scopedOwnerUserId = requesterUserId;
@@ -73,7 +73,7 @@ public class CvService
         long requesterUserId,
         bool requesterIsAdmin,
         long? ownerUserId,
-        bool archived,
+        bool? archived,
         PageRequest pageRequest)
     {
         var scopedOwnerUserId = requesterUserId;
@@ -223,10 +223,15 @@ public class CvService
         return cv;
     }
 
-    private IQueryable<Cv> FilterCvs(long? ownerUserId, bool archived)
+    private IQueryable<Cv> FilterCvs(long? ownerUserId, bool? archived)
     {
         var query = _dbContext.Cvs.AsNoTracking()
-            .Where(cv => cv.DeletedAt == null && cv.IsArchived == archived);
+            .Where(cv => cv.DeletedAt == null);
+
+        if (archived.HasValue)
+        {
+            query = query.Where(cv => cv.IsArchived == archived.Value);
+        }
 
         if (ownerUserId.HasValue)
         {

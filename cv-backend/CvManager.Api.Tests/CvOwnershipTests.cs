@@ -193,6 +193,27 @@ public class CvOwnershipTests
     }
 
     [Fact]
+    public void ListCvsWithoutArchivedFilterReturnsActiveAndArchivedItems()
+    {
+        var harness = CreateHarness();
+
+        harness.CvService.ArchiveCv(1, AliceId, requesterIsAdmin: false);
+        AddCv(harness.DbContext, AliceId, "Alice Fresh CV", DateTime.Now.AddMinutes(1));
+
+        var page = harness.CvService.ListCvs(
+            AliceId,
+            requesterIsAdmin: false,
+            ownerUserId: null,
+            archived: null,
+            new PageRequest(Page: 1, Size: 10));
+
+        Assert.Equal(2, page.TotalItems);
+        Assert.Equal(2, page.Items.Count);
+        Assert.Contains(page.Items, cv => cv.IsArchived);
+        Assert.Contains(page.Items, cv => !cv.IsArchived);
+    }
+
+    [Fact]
     public void CvListReturnsRequestedPageWithMetadata()
     {
         var harness = CreateHarness();

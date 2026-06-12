@@ -595,7 +595,12 @@ public class CvOwnershipTests
             settings,
             setting => Assert.Equal(AppSettingKeys.ApplicationDisplayName, setting.Key),
             setting => Assert.Equal(AppSettingKeys.AiEnabled, setting.Key),
-            setting => Assert.Equal(AppSettingKeys.CvMaxPerUser, setting.Key));
+            setting => Assert.Equal(AppSettingKeys.CvMaxPerUser, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenTrackingEnabled, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitMode, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitPeriod, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitPerUser, setting.Key),
+            setting => Assert.Equal(AppSettingKeys.AiTokenLimitGlobal, setting.Key));
         Assert.DoesNotContain(settings, setting => setting.Key == "admin.email");
         Assert.DoesNotContain(settings, setting => string.IsNullOrWhiteSpace(setting.DisplayName));
     }
@@ -626,6 +631,26 @@ public class CvOwnershipTests
         Assert.Equal("Talent Desk", runtimeSettings.ApplicationDisplayName);
         Assert.False(runtimeSettings.AiEnabled);
         Assert.Equal(3, runtimeSettings.MaxCvsPerUser);
+        Assert.Equal("SETTING_INVALID", exception.Code);
+    }
+
+    [Fact]
+    public void AppSettingsUpdateNormalizesEnumValueAndRejectsUnknownOnes()
+    {
+        var harness = CreateHarness();
+
+        // An allowed value is accepted case-insensitively and stored in its canonical form.
+        var mode = harness.AppSettingsService.UpdateSetting(
+            AppSettingKeys.AiTokenLimitMode,
+            new AppSettingUpdateRequest(" HARD "));
+
+        var exception = Assert.Throws<BadRequestException>(
+            () => harness.AppSettingsService.UpdateSetting(
+                AppSettingKeys.AiTokenLimitMode,
+                new AppSettingUpdateRequest("sometimes")));
+
+        Assert.Equal(AiTokenLimitModes.Hard, mode.Value);
+        Assert.Equal("hard", harness.AppSettingsService.GetAiTokenLimitMode());
         Assert.Equal("SETTING_INVALID", exception.Code);
     }
 
@@ -723,8 +748,8 @@ public class CvOwnershipTests
 
     private sealed class FixedAiService : IAiService
     {
-        public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null) =>
-            Task.FromResult("Fixed suggestion");
+        public Task<AiCompletion> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null) =>
+            Task.FromResult(new AiCompletion("Fixed suggestion", new AiTokenCount(10, 5, 15), "test-model"));
     }
 
     private sealed class FixedCurrentUserAccessor : ICurrentUserAccessor

@@ -47,6 +47,7 @@ builder.Services.AddScoped<CvMapper>();
 builder.Services.AddScoped<CvService>();
 builder.Services.AddScoped<AiApplicationService>();
 builder.Services.AddScoped<AppSettingsService>();
+builder.Services.AddScoped<TokenUsageService>();
 builder.Services.AddScoped<AdminAccessService>();
 builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserService>();
 builder.Services.AddScoped<IPasswordHasher<UserAccount>, PasswordHasher<UserAccount>>();

@@ -1,3 +1,4 @@
+using CvManager.Admin.Model;
 using CvManager.Admin.Service;
 using CvManager.Ai.Model;
 using CvManager.Ai.Service;
@@ -68,6 +69,84 @@ public class AiActionServiceTests
         Assert.Equal("Senior Data Engineer", harness.AiProvider.LastJobPosition);
         Assert.Contains("Seasoned engineer", harness.AiProvider.LastInput);
         Assert.Contains("C#", harness.AiProvider.LastInput);
+    }
+
+    [Fact]
+    public async Task ImproveSection_RecordsTokenUsageForTheRequester()
+    {
+        var harness = CreateHarness();
+
+        await harness.AiService.ImproveSection("summary", CvId, OwnerId, requesterIsAdmin: false);
+
+        var usage = harness.DbContext.AiTokenUsages.Single();
+        Assert.Equal(OwnerId, usage.UserId);
+        Assert.Equal(AiActionType.IMPROVE_SUMMARY, usage.ActionType);
+        Assert.Equal(CvId, usage.CvId);
+        Assert.Equal("test-model", usage.Model);
+        Assert.Equal(10, usage.PromptTokens);
+        Assert.Equal(5, usage.CompletionTokens);
+        Assert.Equal(15, usage.TotalTokens);
+        Assert.Equal(AiUsageStatus.Success, usage.Status);
+    }
+
+    [Fact]
+    public async Task ImproveSection_WithTrackingDisabled_RecordsNoUsage()
+    {
+        var harness = CreateHarness();
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenTrackingEnabled, "false");
+
+        await harness.AiService.ImproveSection("summary", CvId, OwnerId, requesterIsAdmin: false);
+
+        Assert.False(harness.DbContext.AiTokenUsages.Any());
+    }
+
+    [Fact]
+    public async Task ImproveSection_OverPerUserLimitInSoftMode_ServesAndFlags()
+    {
+        var harness = CreateHarness();
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitMode, AiTokenLimitModes.Soft);
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitPerUser, "15");
+        SeedUsage(harness.DbContext, OwnerId, totalTokens: 15, AiUsageStatus.Success);
+
+        var suggestion = await harness.AiService.ImproveSection("summary", CvId, OwnerId, requesterIsAdmin: false);
+
+        Assert.Equal("PENDING", suggestion.Status);
+        var latest = harness.DbContext.AiTokenUsages.OrderByDescending(u => u.Id).First();
+        Assert.Equal(AiUsageStatus.OverLimit, latest.Status);
+    }
+
+    [Fact]
+    public async Task ImproveSection_OverPerUserLimitInHardMode_BlocksAndRecordsBlocked()
+    {
+        var harness = CreateHarness();
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitMode, AiTokenLimitModes.Hard);
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitPerUser, "15");
+        SeedUsage(harness.DbContext, OwnerId, totalTokens: 15, AiUsageStatus.Success);
+
+        var exception = await Assert.ThrowsAsync<TooManyRequestsException>(
+            () => harness.AiService.ImproveSection("summary", CvId, OwnerId, requesterIsAdmin: false));
+
+        Assert.Equal("AI_TOKEN_LIMIT_REACHED", exception.Code);
+        // The blocked attempt is recorded (with no tokens) and no suggestion was created.
+        var blocked = harness.DbContext.AiTokenUsages.OrderByDescending(u => u.Id).First();
+        Assert.Equal(AiUsageStatus.Blocked, blocked.Status);
+        Assert.Equal(0, blocked.TotalTokens);
+        Assert.False(harness.DbContext.AiSuggestions.Any());
+    }
+
+    [Fact]
+    public async Task ImproveSection_UnderLimit_ServesAsSuccess()
+    {
+        var harness = CreateHarness();
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitMode, AiTokenLimitModes.Hard);
+        SetSetting(harness.DbContext, AppSettingKeys.AiTokenLimitPerUser, "1000");
+        SeedUsage(harness.DbContext, OwnerId, totalTokens: 15, AiUsageStatus.Success);
+
+        var suggestion = await harness.AiService.ImproveSection("summary", CvId, OwnerId, requesterIsAdmin: false);
+
+        Assert.Equal("PENDING", suggestion.Status);
+        var latest = harness.DbContext.AiTokenUsages.OrderByDescending(u => u.Id).First();
+        Assert.Equal(AiUsageStatus.Success, latest.Status);
     }
 
     [Fact]
@@ -226,6 +305,35 @@ public class AiActionServiceTests
         return new Harness(dbContext, aiService, aiProvider);
     }
 
+    private static void SetSetting(AppDbContext dbContext, string key, string value)
+    {
+        var existing = dbContext.AppSettings.FirstOrDefault(setting => setting.Key == key);
+        if (existing == null)
+        {
+            dbContext.AppSettings.Add(new AppSetting { Key = key, Value = value });
+        }
+        else
+        {
+            existing.Value = value;
+        }
+
+        dbContext.SaveChanges();
+    }
+
+    private static void SeedUsage(AppDbContext dbContext, long userId, int totalTokens, string status)
+    {
+        dbContext.AiTokenUsages.Add(new AiTokenUsage
+        {
+            UserId = userId,
+            ActionType = AiActionType.IMPROVE_SUMMARY,
+            Model = "test-model",
+            TotalTokens = totalTokens,
+            CvId = CvId,
+            Status = status,
+        });
+        dbContext.SaveChanges();
+    }
+
     private sealed record Harness(AppDbContext DbContext, AiApplicationService AiService, RecordingAiService AiProvider);
 
     private sealed class RecordingAiService : IAiService
@@ -234,11 +342,11 @@ public class AiActionServiceTests
 
         public string LastInput { get; private set; } = string.Empty;
 
-        public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
+        public Task<AiCompletion> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
         {
             LastInput = input;
             LastJobPosition = jobPosition;
-            return Task.FromResult("AI says hi");
+            return Task.FromResult(new AiCompletion("AI says hi", new AiTokenCount(10, 5, 15), "test-model"));
         }
     }
 }

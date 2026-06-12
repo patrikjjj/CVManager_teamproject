@@ -23,6 +23,15 @@ const PAGE_OVERFLOW_TOLERANCE_MM = 12;
 const DOC_WIDTH_PX = 794;
 const WATERMARK_FILE_SUFFIX = 'watermarked';
 const WATERMARK_TEXT = 'CV MANAGER';
+const ZIP_GENERAL_PURPOSE_UTF8_FLAG = 0x0800;
+const ZIP_STORE_METHOD = 0;
+const ZIP_VERSION_NEEDED = 20;
+
+type ZipFile = {
+  name: string;
+  data: Uint8Array;
+  modifiedAt?: Date;
+};
 
 function sanitizeFilename(name: string) {
   const cleaned = name
@@ -30,6 +39,138 @@ function sanitizeFilename(name: string) {
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || 'cv';
+}
+
+function createCrc32Table() {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < table.length; i += 1) {
+    let crc = i;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
+    table[i] = crc >>> 0;
+  }
+  return table;
+}
+
+const CRC32_TABLE = createCrc32Table();
+
+function crc32(data: Uint8Array) {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc = CRC32_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function uint16(value: number) {
+  const bytes = new Uint8Array(2);
+  new DataView(bytes.buffer).setUint16(0, value, true);
+  return bytes;
+}
+
+function uint32(value: number) {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, value, true);
+  return bytes;
+}
+
+function concatBytes(parts: Uint8Array[]) {
+  const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
+  const output = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const part of parts) {
+    output.set(part, offset);
+    offset += part.length;
+  }
+  return output;
+}
+
+function getDosDateTime(date: Date) {
+  const year = Math.min(2107, Math.max(1980, date.getFullYear()));
+  return {
+    dosTime: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2),
+    dosDate: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
+  };
+}
+
+function createZipBlob(files: ZipFile[]) {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+  const fallbackModifiedAt = new Date();
+
+  for (const file of files) {
+    const filenameBytes = encoder.encode(file.name);
+    const { dosDate, dosTime } = getDosDateTime(file.modifiedAt ?? fallbackModifiedAt);
+    const checksum = crc32(file.data);
+
+    const localHeader = concatBytes([
+      uint32(0x04034b50),
+      uint16(ZIP_VERSION_NEEDED),
+      uint16(ZIP_GENERAL_PURPOSE_UTF8_FLAG),
+      uint16(ZIP_STORE_METHOD),
+      uint16(dosTime),
+      uint16(dosDate),
+      uint32(checksum),
+      uint32(file.data.length),
+      uint32(file.data.length),
+      uint16(filenameBytes.length),
+      uint16(0),
+      filenameBytes
+    ]);
+
+    const centralHeader = concatBytes([
+      uint32(0x02014b50),
+      uint16(ZIP_VERSION_NEEDED),
+      uint16(ZIP_VERSION_NEEDED),
+      uint16(ZIP_GENERAL_PURPOSE_UTF8_FLAG),
+      uint16(ZIP_STORE_METHOD),
+      uint16(dosTime),
+      uint16(dosDate),
+      uint32(checksum),
+      uint32(file.data.length),
+      uint32(file.data.length),
+      uint16(filenameBytes.length),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint16(0),
+      uint32(0),
+      uint32(localOffset),
+      filenameBytes
+    ]);
+
+    localParts.push(localHeader, file.data);
+    centralParts.push(centralHeader);
+    localOffset += localHeader.length + file.data.length;
+  }
+
+  const centralDirectory = concatBytes(centralParts);
+  const endOfCentralDirectory = concatBytes([
+    uint32(0x06054b50),
+    uint16(0),
+    uint16(0),
+    uint16(files.length),
+    uint16(files.length),
+    uint32(centralDirectory.length),
+    uint32(localOffset),
+    uint16(0)
+  ]);
+
+  return new Blob([...localParts, centralDirectory, endOfCentralDirectory], { type: 'application/zip' });
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function waitForAssets(node: HTMLElement) {
@@ -88,10 +229,15 @@ function createPdfFromCanvas(canvas: HTMLCanvasElement, options?: { watermarked?
   return pdf;
 }
 
+function pdfBytes(pdf: jsPDF) {
+  return new Uint8Array(pdf.output('arraybuffer'));
+}
+
 /**
  * Render the CV preview off-screen, capture it, and trigger an immediate
- * download of matching A4 PDFs. Used by both the dashboard overflow menu and
- * the CV preview screen so the output is identical from either entry point.
+ * download of a ZIP containing matching A4 PDFs. Used by both the dashboard
+ * overflow menu and the CV preview screen so the output is identical from
+ * either entry point.
  */
 export async function downloadCvPdf(cv: Cv): Promise<void> {
   // Off-screen host so the capture is unaffected by page scroll/layout. It still
@@ -124,8 +270,13 @@ export async function downloadCvPdf(cv: Cv): Promise<void> {
     });
 
     const baseFilename = sanitizeFilename(cv.title);
-    createPdfFromCanvas(canvas).save(`${baseFilename}.pdf`);
-    createPdfFromCanvas(canvas, { watermarked: true }).save(`${baseFilename}-${WATERMARK_FILE_SUFFIX}.pdf`);
+    const regularFilename = `${baseFilename}.pdf`;
+    const watermarkedFilename = `${baseFilename}-${WATERMARK_FILE_SUFFIX}.pdf`;
+    const zip = createZipBlob([
+      { name: regularFilename, data: pdfBytes(createPdfFromCanvas(canvas)) },
+      { name: watermarkedFilename, data: pdfBytes(createPdfFromCanvas(canvas, { watermarked: true })) }
+    ]);
+    downloadBlob(zip, `${baseFilename}.zip`);
   } finally {
     root.unmount();
     host.remove();

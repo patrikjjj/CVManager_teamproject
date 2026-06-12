@@ -35,12 +35,33 @@ function initialsFor(user: User) {
   return letters.toUpperCase() || '?';
 }
 
+type SortKey = 'user' | 'role' | 'createdAt';
+type SortDirection = 'asc' | 'desc';
+
+function compareUsers(a: User, b: User, key: SortKey) {
+  if (key === 'user') return (a.displayName || a.email).localeCompare(b.displayName || b.email);
+  if (key === 'role') return (a.roles[0] ?? '').localeCompare(b.roles[0] ?? '');
+  return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+}
+
 export function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
   const [filter, setFilter] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('createdAt');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  function handleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      // Newest-first reads better as a default for dates; names/roles start A–Z.
+      setSortDirection(key === 'createdAt' ? 'desc' : 'asc');
+    }
+  }
 
   async function loadUsers() {
     setError('');
@@ -68,6 +89,29 @@ export function UsersPage() {
           user.displayName.toLowerCase().includes(normalizedFilter)
       )
     : users;
+
+  const sortedUsers = [...visibleUsers].sort((a, b) => {
+    const result = compareUsers(a, b, sortKey);
+    return sortDirection === 'asc' ? result : -result;
+  });
+
+  function sortableHeader(key: SortKey, label: string, className?: string) {
+    const active = sortKey === key;
+    return (
+      <th className={className} aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className={`table-sort${active ? ' active' : ''}`} onClick={() => handleSort(key)}>
+          {label}
+          <Icon
+            name="chevD"
+            size={13}
+            strokeWidth={2.4}
+            className="table-sort-ind"
+            style={active && sortDirection === 'asc' ? { transform: 'rotate(180deg)' } : undefined}
+          />
+        </button>
+      </th>
+    );
+  }
 
   return (
     <section className="page-section">
@@ -98,19 +142,19 @@ export function UsersPage() {
           <table className="users-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Created</th>
+                {sortableHeader('user', 'User')}
+                {sortableHeader('role', 'Role')}
+                {sortableHeader('createdAt', 'Created')}
                 <th className="td-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {visibleUsers.length === 0 ? (
+              {sortedUsers.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="td-mut">No users match your search.</td>
                 </tr>
               ) : (
-                visibleUsers.map((user) => (
+                sortedUsers.map((user) => (
                   <tr key={user.id}>
                     <td className="user-col">
                       <div className="user-cell">

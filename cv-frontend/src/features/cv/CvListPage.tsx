@@ -11,6 +11,7 @@ import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
 import { createCv, CvListItem, CvSortBy, deleteCv, getCv, listCvs, searchCvs, SortDirection } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
+import { getStoredCvAccent } from './cvTheme';
 
 const PAGE_SIZE = 5;
 
@@ -202,7 +203,7 @@ export function CvListPage() {
     setDownloadingId(cv.id);
     setError('');
     try {
-      await downloadCvPdf(await getCv(cv.id));
+      await downloadCvPdf(await getCv(cv.id), getStoredCvAccent(cv.id));
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Download failed');
     } finally {

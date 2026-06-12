@@ -4,6 +4,7 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { Cv } from './cvApi';
 import { CvDocument } from './CvDocument';
+import type { CvAccent } from './cvTheme';
 
 // The on-screen CV preview (`.doc`) is the single source of truth. To download
 // it we rasterize that exact DOM with html2canvas and place it into an A4 PDF
@@ -54,7 +55,7 @@ async function waitForAssets(node: HTMLElement) {
  * download of the matching A4 PDF. Used by both the dashboard overflow menu and
  * the CV preview screen so the output is identical from either entry point.
  */
-export async function downloadCvPdf(cv: Cv): Promise<void> {
+export async function downloadCvPdf(cv: Cv, accent: CvAccent = 'blue'): Promise<void> {
   // Off-screen host so the capture is unaffected by page scroll/layout. It still
   // lives in the document, so the global `styles.css` rules for `.doc` apply.
   const host = document.createElement('div');
@@ -69,7 +70,7 @@ export async function downloadCvPdf(cv: Cv): Promise<void> {
 
   try {
     await new Promise<void>((resolve) => {
-      root.render(createElement(CvDocument, { title: cv.title, content: cv.content }));
+      root.render(createElement(CvDocument, { title: cv.title, content: cv.content, accent }));
       // Two frames lets React commit and the browser lay the document out.
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });

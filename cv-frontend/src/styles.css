@@ -950,11 +950,140 @@ tbody tr:hover td {
 
 .preview-stage {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 14px;
   padding: 12px 0 24px;
 }
 
+.cv-accent-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 9px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r-sm);
+  background: var(--srf);
+  box-shadow: var(--shadow-sm);
+}
+
+.cv-accent-picker legend {
+  padding: 0 5px;
+  color: var(--mut);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.cv-accent-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cv-accent-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--brd);
+  border-radius: var(--r-xs);
+  background: var(--srf);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.cv-accent-option:hover {
+  border-color: var(--mut);
+}
+
+.cv-accent-option:has(input:checked) {
+  border-color: var(--acc);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
+}
+
+.cv-accent-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.cv-accent-option:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.cv-accent-swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 50%;
+  background: #2e5fcc;
+}
+
+.cv-accent-option.green .cv-accent-swatch {
+  background: #237a57;
+}
+
+.cv-accent-option.red .cv-accent-swatch {
+  background: #b84535;
+}
+
+.cv-accent-option.mono .cv-accent-swatch {
+  background: linear-gradient(90deg, #111 0 50%, #fff 50% 100%);
+}
+
+.cv-accent-picker.compact {
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cv-accent-picker.compact legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cv-accent-picker.compact .cv-accent-option {
+  min-height: 28px;
+  padding: 5px 7px;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cv-accent-picker.compact .cv-accent-swatch {
+  width: 13px;
+  height: 13px;
+}
+
 .doc {
+  --doc-accent: #2e5fcc;
+  --doc-accent-ink: #244a9f;
+  --doc-border: #e1ddd5;
+  --doc-muted: #756f64;
+  --doc-ink: #2a2825;
+  --doc-soft-ink: #4a463f;
+  --doc-tag-bg: #f7f6f3;
+
   width: var(--paper-w, 794px);
   max-width: 100%;
   min-height: var(--paper-h, 1123px);
@@ -962,9 +1091,27 @@ tbody tr:hover td {
   border-radius: 4px;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(52, 42, 22, 0.08), 0 24px 60px -22px rgba(52, 42, 22, 0.28);
-  color: #2a2825;
+  color: var(--doc-ink);
   font-size: 14.5px;
   line-height: 1.6;
+}
+
+.doc[data-cv-accent="green"] {
+  --doc-accent: #237a57;
+  --doc-accent-ink: #176145;
+}
+
+.doc[data-cv-accent="red"] {
+  --doc-accent: #b84535;
+  --doc-accent-ink: #963729;
+}
+
+.doc[data-cv-accent="mono"] {
+  --doc-accent: #191919;
+  --doc-accent-ink: #191919;
+  --doc-border: #d9d9d9;
+  --doc-muted: #666666;
+  --doc-tag-bg: #f5f5f5;
 }
 
 .doc-empty {
@@ -973,6 +1120,10 @@ tbody tr:hover td {
   place-items: center;
   align-content: center;
   text-align: center;
+}
+
+.doc .muted {
+  color: var(--doc-muted);
 }
 
 /* Scaled live preview: the full A4 sheet rendered at a fraction of its size so it
@@ -1002,7 +1153,7 @@ tbody tr:hover td {
   gap: 24px;
   margin-bottom: 26px;
   padding-bottom: 20px;
-  border-bottom: 2px solid var(--acc);
+  border-bottom: 2px solid var(--doc-accent);
 }
 
 .doc-name {
@@ -1015,7 +1166,7 @@ tbody tr:hover td {
 .doc-role {
   display: block;
   margin-top: 3px;
-  color: var(--acc-ink);
+  color: var(--doc-accent-ink);
   font-size: 14.5px;
   font-weight: 700;
 }
@@ -1025,7 +1176,7 @@ tbody tr:hover td {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  color: var(--mut);
+  color: var(--doc-muted);
   font-size: 12px;
   text-align: right;
 }
@@ -1047,8 +1198,8 @@ tbody tr:hover td {
 .doc-sec-title {
   margin: 0 0 12px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--brd);
-  color: var(--acc-ink);
+  border-bottom: 1px solid var(--doc-border);
+  color: var(--doc-accent-ink);
   font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -1080,7 +1231,7 @@ tbody tr:hover td {
 }
 
 .doc-dates {
-  color: var(--mut);
+  color: var(--doc-muted);
   font-size: 12.5px;
   white-space: nowrap;
 }
@@ -1088,14 +1239,14 @@ tbody tr:hover td {
 .doc-co {
   display: block;
   margin-top: 2px;
-  color: var(--acc-ink);
+  color: var(--doc-accent-ink);
   font-size: 13.5px;
   font-weight: 600;
 }
 
 .doc-exp-text {
   margin-top: 6px;
-  color: #4a463f;
+  color: var(--doc-soft-ink);
 }
 
 /* Skills/languages as wrapping pills so they use the full width instead of a
@@ -1114,16 +1265,16 @@ tbody tr:hover td {
   align-items: baseline;
   gap: 6px;
   padding: 6px 14px;
-  border: 1px solid var(--brd);
+  border: 1px solid var(--doc-border);
   border-radius: 999px;
-  background: #f7f6f3;
+  background: var(--doc-tag-bg);
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .doc-tag-meta {
-  color: var(--mut);
+  color: var(--doc-muted);
   font-size: 12.5px;
   font-weight: 500;
 }
@@ -1142,7 +1293,7 @@ tbody tr:hover td {
 }
 
 .doc-links a {
-  color: var(--acc-ink);
+  color: var(--doc-accent-ink);
   font-weight: 600;
 }
 
@@ -2282,12 +2433,20 @@ tbody tr:hover td {
 .editor-preview-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 12px;
   color: var(--mut);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.editor-preview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
 }
 
 .editor-preview-body {

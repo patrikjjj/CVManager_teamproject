@@ -310,8 +310,21 @@ h4 {
 }
 
 .theme-toggle {
-  border: 1px solid var(--brd);
-  background: var(--bg);
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--srf);
+}
+
+.theme-toggle:hover {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: #fff;
+}
+
+:root[data-theme="dark"] .theme-toggle {
+  border-color: var(--brd);
+  background: var(--acc-soft);
+  color: var(--acc-ink);
 }
 
 .avatar {

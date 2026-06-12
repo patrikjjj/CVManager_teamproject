@@ -2509,15 +2509,6 @@ tbody tr:hover td {
   box-shadow: var(--shadow);
 }
 
-.stat-card.accent {
-  border-color: var(--acc-mid);
-  background: linear-gradient(160deg, var(--acc-soft), var(--srf) 72%);
-}
-
-.stat-card.accent .stat-value {
-  color: var(--acc-ink);
-}
-
 .stat-label {
   color: var(--mut);
   font-size: 11.5px;

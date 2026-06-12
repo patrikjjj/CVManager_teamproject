@@ -301,7 +301,7 @@ export function TokenUsagePage() {
       ) : (
         <>
           <div className="stat-grid">
-            <StatCard accent label="Total tokens" value={formatNumber(summary?.totalTokens ?? 0)} />
+            <StatCard label="Total tokens" value={formatNumber(summary?.totalTokens ?? 0)} />
             <StatCard
               label="Prompt tokens"
               value={formatNumber(summary?.promptTokens ?? 0)}
@@ -431,19 +431,9 @@ function UserRow({ user }: { user: TokenUsageUserRow }) {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  sub,
-  accent
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  accent?: boolean;
-}) {
+function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className={`stat-card${accent ? ' accent' : ''}`}>
+    <div className="stat-card">
       <span className="stat-label">{label}</span>
       <span className="stat-value">{value}</span>
       {sub ? <span className="stat-sub">{sub}</span> : null}

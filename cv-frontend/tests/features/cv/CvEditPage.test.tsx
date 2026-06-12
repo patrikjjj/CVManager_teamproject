@@ -19,8 +19,10 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
 vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: vi.fn(),
+  deleteCv: vi.fn(),
   getCv: vi.fn(),
   updateCvContent: vi.fn(),
+  updateCvTitle: vi.fn(),
   updateSummarySection: vi.fn(),
   updateEducationSection: vi.fn(),
   updateWorkExperienceSection: vi.fn(),

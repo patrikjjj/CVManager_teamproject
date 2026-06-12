@@ -12,7 +12,7 @@ import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
 import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
+  createCv, deleteCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
   updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 
@@ -200,6 +200,7 @@ export function CvEditPage() {
   const [content, setContent] = useState<CvContent>(emptyContent());
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
   const [persistedCvId, setPersistedCvId] = useState<string | null>(id ?? null);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
@@ -224,6 +225,10 @@ export function CvEditPage() {
   const lastSavedContentRef = useRef(autosaveContentSnapshot(emptyContent()));
   const autosaveInFlightRef = useRef(false);
   const autosaveQueuedRef = useRef(false);
+  const cancelInProgressRef = useRef(false);
+  const initialRouteCvIdRef = useRef(id ?? null);
+  const initialTitleRef = useRef('');
+  const initialContentRef = useRef<CvContent>(emptyContent());
   const latestDraftRef = useRef({
     cvId: id ?? null,
     title: '',
@@ -237,6 +242,9 @@ export function CvEditPage() {
       setContent(emptyContent());
       setLoading(false);
       setPersistedCvId(null);
+      initialRouteCvIdRef.current = null;
+      initialTitleRef.current = '';
+      initialContentRef.current = emptyContent();
       lastSavedTitleRef.current = '';
       lastSavedContentRef.current = autosaveContentSnapshot(emptyContent());
       setAutosaveStatus('idle');
@@ -250,6 +258,9 @@ export function CvEditPage() {
         setTitle(cv.title);
         setContent(loadedContent);
         setPersistedCvId(String(cv.id));
+        initialRouteCvIdRef.current = String(cv.id);
+        initialTitleRef.current = cv.title;
+        initialContentRef.current = loadedContent;
         lastSavedTitleRef.current = cv.title;
         lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
         setAutosaveStatus('saved');
@@ -276,7 +287,7 @@ export function CvEditPage() {
   }, [currentCvId, title, content]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || cancelling || cancelInProgressRef.current) return;
     if (!currentCvId && !hasDraftInput(title, content)) {
       setAutosaveStatus('idle');
       setAutosaveMessage('');
@@ -291,6 +302,10 @@ export function CvEditPage() {
   }, [currentCvId, title, content, loading]);
 
   async function runAutosave() {
+    if (cancelInProgressRef.current) {
+      return;
+    }
+
     if (autosaveInFlightRef.current) {
       autosaveQueuedRef.current = true;
       return;
@@ -361,12 +376,73 @@ export function CvEditPage() {
       setAutosaveMessage(ex instanceof Error ? ex.message : 'Autosave failed');
     } finally {
       autosaveInFlightRef.current = false;
-      if (autosaveQueuedRef.current) {
+      if (autosaveQueuedRef.current && !cancelInProgressRef.current) {
         autosaveQueuedRef.current = false;
         window.setTimeout(() => {
           void runAutosave();
         }, AUTOSAVE_DELAY_MS);
+      } else {
+        autosaveQueuedRef.current = false;
       }
+    }
+  }
+
+  async function waitForAutosaveToSettle() {
+    let attempts = 0;
+    while (autosaveInFlightRef.current && attempts < 40) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 50);
+      });
+      attempts += 1;
+    }
+  }
+
+  async function handleCancel() {
+    if (cancelling) return;
+
+    setCancelling(true);
+    setError('');
+    cancelInProgressRef.current = true;
+    autosaveQueuedRef.current = false;
+
+    try {
+      await waitForAutosaveToSettle();
+
+      const currentDraftId = latestDraftRef.current.cvId ?? persistedCvId ?? id ?? null;
+
+      if (!initialRouteCvIdRef.current) {
+        if (currentDraftId) {
+          await deleteCv(currentDraftId);
+        }
+        navigate('/');
+        return;
+      }
+
+      const originalTitle = initialTitleRef.current;
+      const originalContent = initialContentRef.current;
+      const normalizedOriginalContent = normalizeAutosaveContent(originalContent);
+
+      await updateCvTitle(initialRouteCvIdRef.current, originalTitle);
+      await updateCvContent(initialRouteCvIdRef.current, normalizedOriginalContent);
+
+      setTitle(originalTitle);
+      setContent(originalContent);
+      setPersistedCvId(initialRouteCvIdRef.current);
+      latestDraftRef.current = {
+        cvId: initialRouteCvIdRef.current,
+        title: originalTitle,
+        content: originalContent
+      };
+      lastSavedTitleRef.current = originalTitle;
+      lastSavedContentRef.current = autosaveContentSnapshot(originalContent);
+      setAutosaveStatus('saved');
+      setAutosaveMessage('Changes discarded');
+
+      navigate(`/cvs/${initialRouteCvIdRef.current}`);
+    } catch (ex) {
+      setError(ex instanceof Error ? ex.message : 'Cancel failed');
+      cancelInProgressRef.current = false;
+      setCancelling(false);
     }
   }
 
@@ -704,10 +780,17 @@ export function CvEditPage() {
         </div>
         <div className="page-actions">
           {autosaveIndicator()}
-          <Link className="button secondary" to={currentCvId ? `/cvs/${currentCvId}` : '/'}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              void handleCancel();
+            }}
+            disabled={saving || cancelling}
+          >
             Cancel
-          </Link>
-          <Button type="submit" disabled={saving}>
+          </button>
+          <Button type="submit" disabled={saving || cancelling}>
             {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
           </Button>
         </div>
@@ -936,7 +1019,7 @@ export function CvEditPage() {
 
           {error ? <ErrorMessage message={error} /> : null}
           <div className="page-actions">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || cancelling}>
               {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
             </Button>
           </div>

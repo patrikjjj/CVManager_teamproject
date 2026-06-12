@@ -6,6 +6,7 @@ import type { Cv } from '../../../src/features/cv/cvApi';
 
 const cvApiMocks = vi.hoisted(() => ({
   createCv: vi.fn(),
+  deleteCv: vi.fn(),
   getCv: vi.fn(),
   updateCvContent: vi.fn(),
   updateCvTitle: vi.fn(),
@@ -19,6 +20,7 @@ const cvApiMocks = vi.hoisted(() => ({
 
 vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: cvApiMocks.createCv,
+  deleteCv: cvApiMocks.deleteCv,
   getCv: cvApiMocks.getCv,
   updateCvContent: cvApiMocks.updateCvContent,
   updateCvTitle: cvApiMocks.updateCvTitle,
@@ -281,5 +283,96 @@ describe('CvEditPage autosave', () => {
         links: []
       });
     });
+  });
+
+  it('deletes an autosaved draft when cancel is clicked on a new CV', async () => {
+    cvApiMocks.createCv.mockResolvedValue(buildCv({ id: 303, title: 'Draft to delete' }));
+
+    render(
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/" element={<div>CV list</div>} />
+          <Route path="/upload" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Draft to delete' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.createCv).toHaveBeenCalledWith({ title: 'Draft to delete' });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await waitFor(() => {
+      expect(cvApiMocks.deleteCv).toHaveBeenCalledWith('303');
+    });
+    await screen.findByText('CV list');
+  });
+
+  it('restores original title and content when cancel is clicked on an existing CV', async () => {
+    cvApiMocks.getCv.mockResolvedValue(buildCv());
+    cvApiMocks.updateCvTitle.mockImplementation(async (_id: string, title: string) =>
+      buildCv({ title })
+    );
+    cvApiMocks.updateCvContent.mockImplementation(async (_id: string, nextContent) =>
+      buildCv({ content: nextContent })
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/cvs/42/edit']}>
+        <Routes>
+          <Route path="/cvs/:id" element={<div>CV details</div>} />
+          <Route path="/cvs/:id/edit" element={<CvEditPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(cvApiMocks.getCv).toHaveBeenCalledWith('42');
+    });
+
+    fireEvent.change(screen.getByLabelText(/CV title/i), { target: { value: 'Changed title' } });
+    fireEvent.change(screen.getByPlaceholderText(/2.?4 sentences/i), { target: { value: 'Changed summary' } });
+
+    await new Promise(resolve => setTimeout(resolve, 1100));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvTitle).toHaveBeenCalledWith('42', 'Changed title');
+      expect(cvApiMocks.updateCvContent).toHaveBeenCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Changed summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    await waitFor(() => {
+      expect(cvApiMocks.updateCvTitle).toHaveBeenLastCalledWith('42', 'Existing CV');
+      expect(cvApiMocks.updateCvContent).toHaveBeenLastCalledWith('42', {
+        personalDetails: {
+          fullName: 'Jane Doe',
+          email: 'jane@example.com'
+        },
+        summary: 'Initial summary',
+        education: [],
+        workExperience: [],
+        skills: [],
+        languages: [],
+        links: []
+      });
+    });
+    await screen.findByText('CV details');
   });
 });

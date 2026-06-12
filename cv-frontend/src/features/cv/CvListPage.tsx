@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -60,7 +60,6 @@ export function CvListPage() {
   const [deleteError, setDeleteError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
-  const [submittedQuery, setSubmittedQuery] = useState('');
   const [archived, setArchived] = useState(false);
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
@@ -71,12 +70,17 @@ export function CvListPage() {
   const [error, setError] = useState('');
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const loadRequestId = useRef(0);
 
   useEffect(() => {
     loadCvs();
-  }, [archived, page, sortBy, sortDirection]);
+  }, [archived, page, sortBy, sortDirection, query]);
 
   async function loadCvs(targetPage = page) {
+    const requestId = loadRequestId.current + 1;
+    loadRequestId.current = requestId;
+    const activeQuery = query.trim();
+
     if (!currentUser) {
       setCvs([]);
       setTotalItems(0);
@@ -89,39 +93,27 @@ export function CvListPage() {
     setLoading(true);
     setError('');
     try {
-      const response = submittedQuery
-        ? await searchCvs(submittedQuery, listParams(targetPage))
+      const response = activeQuery
+        ? await searchCvs(activeQuery, listParams(targetPage))
         : await listCvs(listParams(targetPage));
+      if (requestId !== loadRequestId.current) return;
       setCvs(response.items);
       setTotalItems(response.totalItems);
       setTotalPages(response.totalPages);
     } catch (exception) {
+      if (requestId !== loadRequestId.current) return;
       setError(exception instanceof Error ? exception.message : 'Could not load CVs');
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) {
+        setLoading(false);
+      }
     }
   }
 
-  async function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const nextQuery = query.trim();
-    setSubmittedQuery(nextQuery);
+  function handleQueryChange(nextQuery: string) {
+    setQuery(nextQuery);
     if (page !== 1) {
       setPage(1);
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    try {
-      const response = nextQuery ? await searchCvs(nextQuery, listParams(1)) : await listCvs(listParams(1));
-      setCvs(response.items);
-      setTotalItems(response.totalItems);
-      setTotalPages(response.totalPages);
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Search failed');
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -266,17 +258,15 @@ export function CvListPage() {
           </button>
         </div>
 
-        <form className="search-field list-search" onSubmit={handleSearch}>
+        <div className="search-field list-search">
           <Icon name="search" size={16} />
           <input
             placeholder="Search by title or owner"
+            aria-label="Search CVs"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => handleQueryChange(event.target.value)}
           />
-          <Button type="submit" variant="secondary">
-            Search
-          </Button>
-        </form>
+        </div>
 
         <label className="sort-control">
           <span>Sort</span>

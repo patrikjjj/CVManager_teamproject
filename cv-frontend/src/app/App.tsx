@@ -102,72 +102,76 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <NavLink to="/" className="brand" aria-label="Go to main page">
-          <span className="logo-mark">CV</span>
-          <span className="brand-text">
-            <span className="brand-name">{runtimeSettings.applicationDisplayName}</span>
-            <span className="brand-sub">Summer School</span>
-          </span>
-        </NavLink>
+      <header className="topnav">
+        <div className="topnav-inner">
+          <NavLink to="/" className="brand" aria-label="Go to main page">
+            <span className="logo-mark">CV</span>
+            <span className="brand-text">
+              <span className="brand-name">{runtimeSettings.applicationDisplayName}</span>
+              <span className="brand-sub">Summer School</span>
+            </span>
+          </NavLink>
 
-        <nav className="nav-list" aria-label="Main navigation">
-          {user ? (
-            <>
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-              >
-                <Icon name="doc" size={17} />
-                <span>My CVs</span>
-              </NavLink>
-              <NavLink
-                to="/profile"
-                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-              >
-                <Icon name="settings" size={17} />
-                <span>Profile Settings</span>
-              </NavLink>
-              {isAdmin ? (
+          <nav className="topnav-nav" aria-label="Main navigation">
+            {user ? (
+              <>
                 <NavLink
-                  to="/admin/users"
-                  className={() => (adminActive ? 'nav-link active' : 'nav-link')}
+                  to="/"
+                  end
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
                 >
-                  <Icon name="users" size={17} />
-                  <span>Admin panel</span>
+                  <Icon name="doc" size={17} />
+                  <span>My CVs</span>
                 </NavLink>
-              ) : null}
-            </>
-          ) : null}
-        </nav>
+                <NavLink
+                  to="/profile"
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                >
+                  <Icon name="user" size={17} />
+                  <span>Profile Settings</span>
+                </NavLink>
+                {isAdmin ? (
+                  <NavLink
+                    to="/admin/users"
+                    className={() => (adminActive ? 'nav-link active' : 'nav-link')}
+                  >
+                    <Icon name="users" size={17} />
+                    <span>Admin panel</span>
+                  </NavLink>
+                ) : null}
+              </>
+            ) : null}
+          </nav>
 
-      </aside>
+          <div className="topnav-actions">
+            {user ? (
+              <>
+                <NavLink to="/profile" className="user-profile-link">
+                  <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
+                  <span className="user-meta">
+                    <strong>{user.displayName}</strong>
+                    <span>{user.email}</span>
+                  </span>
+                </NavLink>
+                <button className="button secondary small logout-button" type="button" onClick={handleLogout} aria-label="Log out">
+                  <Icon name="out" size={16} />
+                  <span className="logout-label">Log out</span>
+                </button>
+              </>
+            ) : (
+              <NavLink to="/login" className="button secondary small">
+                <Icon name="user" size={16} />
+                <span>Log in</span>
+              </NavLink>
+            )}
+          </div>
+        </div>
+      </header>
 
       <main className="main-content">
-        <div className="main-topbar">
-          {user ? (
-            <div className="user-block">
-              <NavLink to="/profile" className="user-profile-link">
-                <span className="avatar">{initialsFor(user.displayName, user.email)}</span>
-                <span className="user-meta">
-                  <strong>{user.displayName}</strong>
-                  <span>{user.email}</span>
-                </span>
-              </NavLink>
-              <button className="button secondary small" type="button" onClick={handleLogout} aria-label="Log out">
-                <Icon name="out" size={16} />
-                <span>Log out</span>
-              </button>
-            </div>
-          ) : (
-            <NavLink to="/login" className="button secondary small">
-              <Icon name="user" size={16} />
-              <span>Log in</span>
-            </NavLink>
-          )}
+        <div className="main-inner">
+          <Outlet />
         </div>
-        <Outlet />
       </main>
     </div>
   );

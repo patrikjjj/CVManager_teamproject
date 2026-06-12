@@ -7,6 +7,8 @@ import { PageHeader } from '../../components/PageHeader';
 import { deleteAccount, getCurrentSession, updateProfile } from './authApi';
 import { clearCurrentUser, getCurrentUser, saveCurrentUser } from './authStore';
 
+type FieldErrors = { displayName?: string; currentPassword?: string; newPassword?: string; form?: string };
+
 export function ProfileSettingsPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState(getCurrentUser()?.email ?? '');
@@ -14,9 +16,13 @@ export function ProfileSettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  function clearError(field: keyof FieldErrors) {
+    setErrors((current) => ({ ...current, [field]: undefined, form: undefined }));
+  }
 
   useEffect(() => {
     getCurrentSession()
@@ -25,29 +31,29 @@ export function ProfileSettingsPage() {
         setEmail(user.email);
         setDisplayName(user.displayName);
       })
-      .catch((exception) => setError(exception instanceof Error ? exception.message : 'Could not load profile'));
+      .catch((exception) =>
+        setErrors({ form: exception instanceof Error ? exception.message : 'Could not load profile' })
+      );
   }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
-    setError('');
     setNotice('');
 
     const trimmedName = displayName.trim();
     const wantsPasswordChange = currentPassword.length > 0 || newPassword.length > 0;
 
-    if (!trimmedName) {
-      setError('Display name is required.');
-      setSaving(false);
+    const nextErrors: FieldErrors = {};
+    if (!trimmedName) nextErrors.displayName = 'Display name is required.';
+    if (wantsPasswordChange && !currentPassword) nextErrors.currentPassword = 'Enter your current password.';
+    if (wantsPasswordChange && !newPassword) nextErrors.newPassword = 'Enter a new password.';
+    if (nextErrors.displayName || nextErrors.currentPassword || nextErrors.newPassword) {
+      setErrors(nextErrors);
       return;
     }
 
-    if (wantsPasswordChange && (!currentPassword || !newPassword)) {
-      setError('Enter your current password and a new password.');
-      setSaving(false);
-      return;
-    }
+    setSaving(true);
+    setErrors({});
 
     try {
       const updated = await updateProfile({
@@ -62,7 +68,9 @@ export function ProfileSettingsPage() {
       setNewPassword('');
       setNotice('Profile settings saved.');
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Could not save profile settings');
+      const message = exception instanceof Error ? exception.message : 'Could not save profile settings';
+      // A failed password change almost always means the current password is wrong.
+      setErrors(/password/i.test(message) ? { currentPassword: message } : { form: message });
     } finally {
       setSaving(false);
     }
@@ -75,7 +83,7 @@ export function ProfileSettingsPage() {
     if (!confirmed) return;
 
     setDeleting(true);
-    setError('');
+    setErrors({});
     setNotice('');
 
     try {
@@ -83,7 +91,7 @@ export function ProfileSettingsPage() {
       clearCurrentUser();
       navigate('/login');
     } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Could not delete account');
+      setErrors({ form: exception instanceof Error ? exception.message : 'Could not delete account' });
       setDeleting(false);
     }
   }
@@ -92,27 +100,29 @@ export function ProfileSettingsPage() {
     <section className="page-section narrow">
       <PageHeader title="Profile Settings" description="Manage your display name, password, and account access." />
 
-      {error ? <ErrorMessage message={error} /> : null}
+      {errors.form ? <ErrorMessage message={errors.form} /> : null}
       {notice ? <p className="notice-message">{notice}</p> : null}
 
-      <form className="panel form-stack" onSubmit={handleSubmit}>
+      <form className="panel form-stack" onSubmit={handleSubmit} noValidate>
         <FormField label="Email" htmlFor="profile-email">
           <TextInput id="profile-email" value={email} disabled />
         </FormField>
-        <FormField label="Display name" htmlFor="profile-display-name">
+        <FormField label="Display name" htmlFor="profile-display-name" error={errors.displayName}>
           <TextInput
             id="profile-display-name"
             value={displayName}
             onChange={(event) => {
               setDisplayName(event.target.value);
               setNotice('');
+              clearError('displayName');
             }}
             maxLength={120}
+            aria-invalid={errors.displayName ? true : undefined}
           />
         </FormField>
         <div className="profile-password-group">
           <h3>Password</h3>
-          <FormField label="Current password" htmlFor="profile-current-password">
+          <FormField label="Current password" htmlFor="profile-current-password" error={errors.currentPassword}>
             <TextInput
               id="profile-current-password"
               type="password"
@@ -120,10 +130,12 @@ export function ProfileSettingsPage() {
               onChange={(event) => {
                 setCurrentPassword(event.target.value);
                 setNotice('');
+                clearError('currentPassword');
               }}
+              aria-invalid={errors.currentPassword ? true : undefined}
             />
           </FormField>
-          <FormField label="New password" htmlFor="profile-new-password">
+          <FormField label="New password" htmlFor="profile-new-password" error={errors.newPassword}>
             <TextInput
               id="profile-new-password"
               type="password"
@@ -131,7 +143,9 @@ export function ProfileSettingsPage() {
               onChange={(event) => {
                 setNewPassword(event.target.value);
                 setNotice('');
+                clearError('newPassword');
               }}
+              aria-invalid={errors.newPassword ? true : undefined}
             />
           </FormField>
         </div>

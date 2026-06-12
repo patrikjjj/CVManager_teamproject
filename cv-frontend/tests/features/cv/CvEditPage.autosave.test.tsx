@@ -205,7 +205,7 @@ describe('CvEditPage autosave', () => {
     });
   });
 
-  it('shows a Save button on each editable tab in edit mode', async () => {
+  it('shows no manual Save buttons in edit mode because autosave persists changes', async () => {
     cvApiMocks.getCv.mockResolvedValue(buildCv());
 
     render(
@@ -218,12 +218,12 @@ describe('CvEditPage autosave', () => {
 
     await screen.findByText('Edit CV');
 
-    // With tabs only one section shows at a time, but every editable tab
-    // (Basics + the six sections) exposes its own Save action in edit mode.
-    expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+    // Saving is automatic, so neither Basics nor any section tab exposes a
+    // manual Save button.
+    expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
     for (const tab of ['Summary', 'Work experience', 'Education', 'Skills', 'Languages', 'Links']) {
       fireEvent.click(screen.getByRole('tab', { name: tab }));
-      expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: /^Save$/i })).toHaveLength(0);
     }
   });
 

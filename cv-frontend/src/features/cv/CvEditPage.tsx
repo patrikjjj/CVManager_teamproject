@@ -14,8 +14,7 @@ import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import { CvDocument, CvPaperPreview } from './CvDocument';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
-  updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
+  createCv, getCv, updateCvContent, updateCvTitle
 } from './cvApi';
 
 function emptyContent(): CvContent {
@@ -172,6 +171,21 @@ function isHttpUrl(value: string) {
   }
 }
 
+// Field-level validation for the Basics personal details, mirroring the autosave
+// rules so the same problems surface under the relevant input instead of only in
+// the top autosave status line.
+function basicsFieldErrors(content: CvContent): { fullName?: string; email?: string } {
+  const pd = content.personalDetails;
+  const errors: { fullName?: string; email?: string } = {};
+  if (!pd) return errors;
+  const anyFilled = Boolean(text(pd.fullName) || text(pd.email) || text(pd.phone) || text(pd.location));
+  if (!anyFilled) return errors;
+  if (!text(pd.fullName)) errors.fullName = 'Full name is required.';
+  if (!text(pd.email)) errors.email = 'Email is required.';
+  else if (!isValidEmail(text(pd.email))) errors.email = 'Enter a valid email address.';
+  return errors;
+}
+
 function autosaveValidationMessage(content: CvContent) {
   const personalDetails = content.personalDetails;
   if (personalDetails) {
@@ -222,10 +236,6 @@ export function CvEditPage() {
   const [content, setContent] = useState<CvContent>(emptyContent());
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
-  const [savingSection, setSavingSection] = useState<EditableSection | ''>('');
-  const [savingBasics, setSavingBasics] = useState(false);
-  const [basicsError, setBasicsError] = useState('');
-  const [basicsNotice, setBasicsNotice] = useState('');
   const [persistedCvId, setPersistedCvId] = useState<string | null>(id ?? null);
   const [autosaveStatus, setAutosaveStatus] = useState<AutosaveStatus>('idle');
   const [autosaveMessage, setAutosaveMessage] = useState('');
@@ -376,7 +386,10 @@ export function CvEditPage() {
         const validationMessage = autosaveValidationMessage(normalizedContent);
         if (validationMessage) {
           setAutosaveStatus('paused');
-          setAutosaveMessage(validationMessage);
+          // Basics problems are shown inline under their fields, so keep the
+          // top status terse rather than repeating the full sentence there.
+          const basicsHasError = Object.keys(basicsFieldErrors(normalizedContent)).length > 0;
+          setAutosaveMessage(basicsHasError ? 'Not saved — check the highlighted fields.' : validationMessage);
           return;
         }
 
@@ -405,6 +418,7 @@ export function CvEditPage() {
   const pd = content.personalDetails ?? {};
   const setPd = (patch: Partial<typeof pd>) =>
     setContent(c => ({ ...c, personalDetails: { ...c.personalDetails, ...patch } }));
+  const basicsErrors = basicsFieldErrors(content);
 
   const edu = content.education ?? [];
   const setEdu = (fn: React.SetStateAction<EducationEntry[]>) =>
@@ -433,78 +447,6 @@ export function CvEditPage() {
     lastSavedContentRef.current = autosaveContentSnapshot(updatedContent);
     setAutosaveStatus('saved');
     setAutosaveMessage('Saved');
-  }
-
-  async function handleSaveBasics() {
-    if (!currentCvId) return;
-    setBasicsError('');
-    setBasicsNotice('');
-
-    const titleToSave = text(title);
-    if (!titleToSave) {
-      setBasicsError('Add a CV title before saving.');
-      return;
-    }
-    if (titleToSave.length > 255) {
-      setBasicsError('Title must be 255 characters or fewer.');
-      return;
-    }
-
-    const normalizedContent = normalizeAutosaveContent(content);
-    const validationMessage = autosaveValidationMessage(normalizedContent);
-    if (validationMessage) {
-      setBasicsError(validationMessage);
-      return;
-    }
-
-    setSavingBasics(true);
-    try {
-      if (titleToSave !== lastSavedTitleRef.current) {
-        const updated = await updateCvTitle(currentCvId, titleToSave);
-        lastSavedTitleRef.current = updated.title;
-      }
-      const updated = await updateCvContent(currentCvId, normalizedContent);
-      updateContentFromResponse(updated);
-      setBasicsNotice('Basics saved.');
-    } catch (ex) {
-      setBasicsError(ex instanceof Error ? ex.message : 'Save failed');
-    } finally {
-      setSavingBasics(false);
-    }
-  }
-
-  async function handleSaveSection(section: EditableSection) {
-    if (!currentCvId) return;
-
-    setSavingSection(section);
-    setSectionErrors(current => ({ ...current, [section]: '' }));
-    setSectionNotices(current => ({ ...current, [section]: '' }));
-    try {
-      let updated: Cv;
-      if (section === 'summary') {
-        updated = await updateSummarySection(currentCvId, content.summary ?? '');
-      } else if (section === 'education') {
-        updated = await updateEducationSection(currentCvId, edu);
-      } else if (section === 'workExperience') {
-        updated = await updateWorkExperienceSection(currentCvId, work);
-      } else if (section === 'skills') {
-        updated = await updateSkillsSection(currentCvId, skills);
-      } else if (section === 'languages') {
-        updated = await updateLanguagesSection(currentCvId, langs);
-      } else {
-        updated = await updateLinksSection(currentCvId, links);
-      }
-
-      updateContentFromResponse(updated);
-      setSectionNotices(current => ({ ...current, [section]: `${sectionLabels[section]} saved.` }));
-    } catch (ex) {
-      setSectionErrors(current => ({
-        ...current,
-        [section]: ex instanceof Error ? ex.message : `${sectionLabels[section]} save failed`
-      }));
-    } finally {
-      setSavingSection('');
-    }
   }
 
   async function handleSectionAi(section: EditableSection) {
@@ -616,6 +558,13 @@ export function CvEditPage() {
       const normalizedContent = normalizeAutosaveContent(content);
       const validationMessage = autosaveValidationMessage(normalizedContent);
       if (validationMessage) {
+        // Basics problems are flagged inline on the field; jump to that tab so the
+        // user sees the highlighted input instead of a banner at the top.
+        if (Object.keys(basicsFieldErrors(normalizedContent)).length > 0) {
+          setActiveTab('basics');
+          setSaving(false);
+          return;
+        }
         throw new Error(validationMessage);
       }
 
@@ -664,20 +613,6 @@ export function CvEditPage() {
     links: links.length > 0
   };
 
-  function saveButton(section: EditableSection) {
-    if (!currentCvId) return null;
-    return (
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => handleSaveSection(section)}
-        disabled={savingSection === section}
-      >
-        {savingSection === section ? 'Saving...' : 'Save'}
-      </Button>
-    );
-  }
-
   function autosaveIndicator() {
     if (autosaveStatus === 'idle') return null;
     const icon = autosaveStatus === 'saved' ? 'check' : 'clock';
@@ -707,12 +642,9 @@ export function CvEditPage() {
   }
 
   function sectionActions(section: EditableSection) {
-    return (
-      <div className="section-actions">
-        {aiSectionMap[section] ? aiButton(section) : null}
-        {saveButton(section)}
-      </div>
-    );
+    // Saving is automatic; only the AI action remains in a section header.
+    if (!aiSectionMap[section]) return null;
+    return <div className="section-actions">{aiButton(section)}</div>;
   }
 
   // The section's current form entries, used as the "before" column in the preview modal.
@@ -784,10 +716,10 @@ export function CvEditPage() {
             onEvaluate={handleRoleEval}
           />
           <Link className="button secondary" to={currentCvId ? `/cvs/${currentCvId}` : '/'}>
-            Cancel
+            {currentCvId ? 'Close' : 'Cancel'}
           </Link>
           <Button type="submit" disabled={saving}>
-            {saving ? 'Saving...' : currentCvId ? 'Save and view' : 'Create CV'}
+            {saving ? (currentCvId ? 'Opening…' : 'Creating…') : currentCvId ? 'Done' : 'Create CV'}
           </Button>
         </div>
       </header>
@@ -832,13 +764,6 @@ export function CvEditPage() {
               <section className="form-card">
                 <div className="form-card-head">
                   <h3>Basics</h3>
-                  {currentCvId ? (
-                    <div className="section-actions">
-                      <Button type="button" variant="secondary" onClick={handleSaveBasics} disabled={savingBasics}>
-                        {savingBasics ? 'Saving...' : 'Save'}
-                      </Button>
-                    </div>
-                  ) : null}
                 </div>
                 <FormField label="CV title" htmlFor="cv-title" required>
                   <TextInput
@@ -851,22 +776,24 @@ export function CvEditPage() {
                 </FormField>
                 <div className="field-grid" style={{ marginTop: 14 }}>
                   <div className="full">
-                    <FormField label="Full name" htmlFor="pd-name">
+                    <FormField label="Full name" htmlFor="pd-name" error={basicsErrors.fullName}>
                       <TextInput
                         id="pd-name"
                         value={pd.fullName ?? ''}
                         onChange={e => setPd({ fullName: e.target.value })}
                         placeholder="John Smith"
+                        aria-invalid={basicsErrors.fullName ? true : undefined}
                       />
                     </FormField>
                   </div>
-                  <FormField label="Email" htmlFor="pd-email">
+                  <FormField label="Email" htmlFor="pd-email" error={basicsErrors.email}>
                     <TextInput
                       id="pd-email"
                       type="email"
                       value={pd.email ?? ''}
                       onChange={e => setPd({ email: e.target.value })}
                       placeholder="name@example.com"
+                      aria-invalid={basicsErrors.email ? true : undefined}
                     />
                   </FormField>
                   <FormField label="Phone" htmlFor="pd-phone">
@@ -889,8 +816,6 @@ export function CvEditPage() {
                     </FormField>
                   </div>
                 </div>
-                {basicsError ? <ErrorMessage message={basicsError} /> : null}
-                {basicsNotice ? <p className="notice-message">{basicsNotice}</p> : null}
               </section>
             ) : null}
 

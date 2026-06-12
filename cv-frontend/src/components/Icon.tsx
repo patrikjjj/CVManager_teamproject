@@ -30,6 +30,19 @@ const paths: Record<string, JSX.Element> = {
     </>
   ),
   spark: <path d="M12 3.5l1.7 5.6 5.8 1.7-5.8 1.7-1.7 5.6-1.7-5.6-5.8-1.7 5.8-1.7z" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" />
+    </>
+  ),
+  moon: (
+    <path
+      d="M20.3 14.8A7.3 7.3 0 019.2 3.7 8.4 8.4 0 1020.3 14.8z"
+      fill="currentColor"
+      stroke="none"
+    />
+  ),
   target: (
     <>
       <circle cx="12" cy="12" r="8" />

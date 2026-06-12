@@ -16,6 +16,8 @@ import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
   createCv, getCv, updateCvContent, updateCvTitle
 } from './cvApi';
+import { cvAccentOptions, getStoredCvAccent, saveStoredCvAccent } from './cvTheme';
+import type { CvAccent } from './cvTheme';
 
 function emptyContent(): CvContent {
   return {
@@ -254,6 +256,7 @@ export function CvEditPage() {
   const [evalRunning, setEvalRunning] = useState(false);
   const [railNotice, setRailNotice] = useState('');
   const [railError, setRailError] = useState('');
+  const [cvAccent, setCvAccent] = useState<CvAccent>(() => (id ? getStoredCvAccent(id) : 'blue'));
 
   const lastSavedTitleRef = useRef('');
   const lastSavedContentRef = useRef(autosaveContentSnapshot(emptyContent()));
@@ -266,6 +269,36 @@ export function CvEditPage() {
   });
   const currentCvId = persistedCvId ?? id ?? '';
 
+  function handleAccentChange(accent: CvAccent) {
+    setCvAccent(accent);
+    if (currentCvId) {
+      saveStoredCvAccent(currentCvId, accent);
+    }
+  }
+
+  function cvAccentPicker() {
+    return (
+      <fieldset className="cv-accent-picker compact" aria-label="Live preview color">
+        <legend>CV color</legend>
+        <div className="cv-accent-options">
+          {cvAccentOptions.map((option) => (
+            <label key={option.value} className={`cv-accent-option ${option.value}`}>
+              <input
+                type="radio"
+                name="editor-cv-accent"
+                value={option.value}
+                checked={cvAccent === option.value}
+                onChange={() => handleAccentChange(option.value)}
+              />
+              <span className="cv-accent-swatch" aria-hidden="true" />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+
   useEffect(() => {
     if (!isEdit) {
       setTitle('');
@@ -276,6 +309,7 @@ export function CvEditPage() {
       lastSavedContentRef.current = autosaveContentSnapshot(emptyContent());
       setAutosaveStatus('idle');
       setAutosaveMessage('');
+      setCvAccent('blue');
       return;
     }
 
@@ -285,6 +319,7 @@ export function CvEditPage() {
         setTitle(cv.title);
         setContent(loadedContent);
         setPersistedCvId(String(cv.id));
+        setCvAccent(getStoredCvAccent(cv.id));
         lastSavedTitleRef.current = cv.title;
         lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
         setAutosaveStatus('saved');
@@ -368,6 +403,7 @@ export function CvEditPage() {
         targetCvId = String(created.id);
         latestDraftRef.current.cvId = targetCvId;
         setPersistedCvId(targetCvId);
+        saveStoredCvAccent(targetCvId, cvAccent);
         lastSavedTitleRef.current = created.title;
         if (!text(draft.title)) {
           setTitle(created.title);
@@ -991,7 +1027,8 @@ export function CvEditPage() {
 
             {!isDesktop && activeTab === 'preview' ? (
               <div className="preview-stage editor-preview-mobile">
-                <CvDocument title={title || 'Untitled CV'} content={content} />
+                {cvAccentPicker()}
+                <CvDocument title={title || 'Untitled CV'} content={content} accent={cvAccent} />
               </div>
             ) : null}
           </div>
@@ -1000,11 +1037,14 @@ export function CvEditPage() {
         {isDesktop ? (
           <aside className="editor-preview" aria-label="Live CV preview">
             <div className="editor-preview-head">
-              <Icon name="eye" size={14} />
-              <span>Live preview</span>
+              <span className="editor-preview-title">
+                <Icon name="eye" size={14} />
+                <span>Live preview</span>
+              </span>
+              {cvAccentPicker()}
             </div>
             <div className="editor-preview-body">
-              <CvPaperPreview title={title || 'Untitled CV'} content={content} />
+              <CvPaperPreview title={title || 'Untitled CV'} content={content} accent={cvAccent} />
             </div>
           </aside>
         ) : null}

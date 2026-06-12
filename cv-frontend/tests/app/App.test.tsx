@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from '../../src/app/App';
 import { getCurrentUser } from '../../src/features/auth/authStore';
 import { getCurrentSession } from '../../src/features/auth/authApi';
@@ -56,6 +56,9 @@ function renderApp() {
 describe('App navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.colorScheme = '';
     getRuntimeSettingsMock.mockResolvedValue({
       applicationDisplayName: 'CV Manager',
       aiEnabled: true,
@@ -99,6 +102,18 @@ describe('App navigation', () => {
     renderApp();
 
     expect(await screen.findByRole('link', { name: /Admin admin@example.com/ })).toHaveAttribute('href', '/profile');
+  });
+
+  it('toggles and persists dark mode', async () => {
+    getCurrentUserMock.mockReturnValue(regularUser);
+    renderApp();
+
+    const toggle = await screen.findByRole('button', { name: /Switch to dark mode/i });
+    fireEvent.click(toggle);
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(localStorage.getItem('cv-manager-theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: /Switch to light mode/i })).toBeInTheDocument();
   });
 
   it('hides the CV/admin navigation when no user is signed in', async () => {

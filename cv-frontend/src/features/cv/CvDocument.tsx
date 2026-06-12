@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import {
   CvContent, EducationEntry, LanguageEntry, LinkEntry, PersonalDetails, SkillEntry, WorkEntry
 } from './cvApi';
+import type { CvAccent } from './cvTheme';
 
 // A4 paper width at 96dpi. The .doc surface is sized to this; the preview wrapper
 // scales it down to fit narrower columns while keeping the page proportions.
@@ -11,7 +12,13 @@ function joinParts(parts: (string | number | undefined)[], separator = ' – ') 
   return parts.filter((part) => part !== undefined && part !== '' && part !== null).join(separator);
 }
 
-export function CvDocument({ title, content }: { title: string; content?: CvContent }) {
+type CvDocumentProps = {
+  title: string;
+  content?: CvContent;
+  accent?: CvAccent;
+};
+
+export function CvDocument({ title, content, accent = 'blue' }: CvDocumentProps) {
   const pd = content?.personalDetails ?? {};
   const summary = content?.summary?.trim();
   const work = content?.workExperience ?? [];
@@ -31,7 +38,7 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
 
   if (isEmpty) {
     return (
-      <div className="doc doc-empty">
+      <div className="doc doc-empty" data-cv-accent={accent}>
         <p className="empty-state-title">This CV is empty</p>
         <p className="muted">Open the editor to add your details, experience, and skills.</p>
       </div>
@@ -41,7 +48,7 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
   // Everything is stacked in one full-width column so each section gets room to
   // breathe; skills and languages wrap horizontally instead of a cramped rail.
   return (
-    <article className="doc">
+    <article className="doc" data-cv-accent={accent}>
       <DocHeader title={title} personalDetails={pd} />
 
       <div className="doc-body">
@@ -65,7 +72,7 @@ export function CvDocument({ title, content }: { title: string; content?: CvCont
  * editor preview, where the full 794px sheet wouldn't fit beside the form. The
  * sheet keeps its real proportions and grows in height as content is added.
  */
-export function CvPaperPreview({ title, content }: { title: string; content?: CvContent }) {
+export function CvPaperPreview({ title, content, accent = 'blue' }: CvDocumentProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -96,7 +103,7 @@ export function CvPaperPreview({ title, content }: { title: string; content?: Cv
   return (
     <div className="cv-paper-frame" ref={frameRef} style={{ height: frameHeight }}>
       <div className="cv-paper-canvas" ref={canvasRef} style={{ transform: `scale(${scale})` }}>
-        <CvDocument title={title} content={content} />
+        <CvDocument title={title} content={content} accent={accent} />
       </div>
     </div>
   );

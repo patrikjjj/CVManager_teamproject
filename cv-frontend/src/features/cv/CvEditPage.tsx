@@ -7,6 +7,7 @@ import { FormField, TextInput } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from '../../app/settingsApi';
+import { getCurrentUser } from '../auth/authStore';
 import { AiSuggestion, CvSection, evaluateFit, improveSection, parseSectionEntries, parseSummarySuggestion, updateSuggestionStatus } from '../ai/aiApi';
 import { RoleEvaluationButton } from '../ai/RoleEvaluationButton';
 import { FieldDef, SectionImproveModal } from '../ai/SectionImproveModal';
@@ -14,7 +15,7 @@ import { SummaryImproveModal } from '../ai/SummaryImproveModal';
 import { CvDocument, CvPaperPreview } from './CvDocument';
 import {
   Cv, CvContent, EducationEntry, WorkEntry, SkillEntry, LanguageEntry, LinkEntry,
-  createCv, deleteCv, getCv, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
+  createCv, deleteCv, getCv, listCvs, updateCvContent, updateCvTitle, updateEducationSection, updateLanguagesSection,
   updateLinksSection, updateSkillsSection, updateSummarySection, updateWorkExperienceSection
 } from './cvApi';
 
@@ -229,6 +230,7 @@ export function CvEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isEdit = !!id;
+  const currentUser = getCurrentUser();
 
   const isDesktop = useMediaQuery('(min-width: 980px)');
   const [activeTab, setActiveTab] = useState<ActiveTab>('basics');
@@ -247,7 +249,9 @@ export function CvEditPage() {
   const [error, setError] = useState('');
 
   const [aiEnabled, setAiEnabled] = useState(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+  const [maxCvsPerUser, setMaxCvsPerUser] = useState(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
   const [settingsLoading, setSettingsLoading] = useState(true);
+  const [totalCvsForUser, setTotalCvsForUser] = useState(0);
   const [aiBusySection, setAiBusySection] = useState<EditableSection | ''>('');
   const [suggestions, setSuggestions] = useState<Partial<Record<EditableSection, AiSuggestion>>>({});
   const [improveModalSection, setImproveModalSection] = useState<EditableSection | ''>('');
@@ -313,11 +317,49 @@ export function CvEditPage() {
   useEffect(() => {
     let active = true;
     getRuntimeSettings()
-      .then((settings) => { if (active) setAiEnabled(settings.aiEnabled); })
-      .catch(() => { if (active) setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled); })
+      .then((settings) => {
+        if (active) {
+          setAiEnabled(settings.aiEnabled);
+          setMaxCvsPerUser(settings.maxCvsPerUser);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAiEnabled(DEFAULT_RUNTIME_SETTINGS.aiEnabled);
+          setMaxCvsPerUser(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
+        }
+      })
       .finally(() => { if (active) setSettingsLoading(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!currentUser?.userId) {
+      setTotalCvsForUser(0);
+      return () => {
+        active = false;
+      };
+    }
+
+    Promise.all([
+      listCvs({ ownerUserId: currentUser.userId, archived: false, page: 1, size: 1 }),
+      listCvs({ ownerUserId: currentUser.userId, archived: true, page: 1, size: 1 })
+    ])
+      .then(([activePage, archivedPage]) => {
+        if (active) {
+          setTotalCvsForUser(activePage.totalItems + archivedPage.totalItems);
+        }
+      })
+      .catch(() => {
+        // Keep the last known count if the background refresh fails.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.userId]);
 
   useEffect(() => {
     latestDraftRef.current = { cvId: currentCvId || null, title, content };
@@ -343,7 +385,7 @@ export function CvEditPage() {
     }, AUTOSAVE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [currentCvId, title, content, loading]);
+  }, [currentCvId, title, content, loading, totalCvsForUser, maxCvsPerUser]);
 
   async function runAutosave() {
     if (cancelInProgressRef.current) {
@@ -407,6 +449,10 @@ export function CvEditPage() {
           // top status terse rather than repeating the full sentence there.
           const basicsHasError = Object.keys(basicsFieldErrors(normalizedContent)).length > 0;
           setAutosaveMessage(basicsHasError ? 'Not saved — check the highlighted fields.' : validationMessage);
+          return;
+        }
+
+        if (!draft.cvId && totalCvsForUser >= maxCvsPerUser) {
           return;
         }
 
@@ -648,6 +694,11 @@ export function CvEditPage() {
 
       let targetCvId = currentCvId;
       if (!targetCvId) {
+        if (totalCvsForUser >= maxCvsPerUser) {
+          setSaving(false);
+          return;
+        }
+
         const cv = await createCv({ title: titleToSave });
         targetCvId = String(cv.id);
         setPersistedCvId(targetCvId);

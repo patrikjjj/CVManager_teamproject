@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CvEditPage } from '../../../src/features/cv/CvEditPage';
-import { createCv, updateCvContent } from '../../../src/features/cv/cvApi';
+import { createCv, listCvs, updateCvContent } from '../../../src/features/cv/cvApi';
 import { getRuntimeSettings } from '../../../src/app/settingsApi';
+import { getCurrentUser } from '../../../src/features/auth/authStore';
 
 const mockNavigate = vi.fn();
 let mockParams: Record<string, string | undefined> = {};
@@ -21,6 +22,7 @@ vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: vi.fn(),
   deleteCv: vi.fn(),
   getCv: vi.fn(),
+  listCvs: vi.fn(),
   updateCvContent: vi.fn(),
   updateCvTitle: vi.fn(),
   updateSummarySection: vi.fn(),
@@ -36,9 +38,21 @@ vi.mock('../../../src/app/settingsApi', async (importOriginal) => {
   return { ...actual, getRuntimeSettings: vi.fn() };
 });
 
+vi.mock('../../../src/features/auth/authStore', () => ({ getCurrentUser: vi.fn() }));
+
 const createCvMock = vi.mocked(createCv);
+const listCvsMock = vi.mocked(listCvs);
 const updateCvContentMock = vi.mocked(updateCvContent);
 const getRuntimeSettingsMock = vi.mocked(getRuntimeSettings);
+const getCurrentUserMock = vi.mocked(getCurrentUser);
+
+const regularUser = {
+  userId: 1,
+  email: 'alice@example.com',
+  displayName: 'Alice',
+  admin: false,
+  roles: ['USER']
+};
 
 function renderEditor() {
   return render(
@@ -68,11 +82,13 @@ describe('CvEditPage (create flow)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockParams = {};
+    getCurrentUserMock.mockReturnValue(regularUser);
     getRuntimeSettingsMock.mockResolvedValue({
       applicationDisplayName: 'CV Manager',
       aiEnabled: true,
       maxCvsPerUser: 5
     });
+    listCvsMock.mockResolvedValue({ items: [], page: 1, size: 1, totalItems: 0, totalPages: 0 });
   });
 
   it('renders the create heading and the CV title field', async () => {
@@ -117,6 +133,28 @@ describe('CvEditPage (create flow)', () => {
       })
     );
     expect(mockNavigate).toHaveBeenCalledWith('/cvs/42');
+  });
+
+  it('blocks creating a new CV when the limit is already reached', async () => {
+    listCvsMock.mockImplementation(async ({ archived }) => ({
+      items: [],
+      page: 1,
+      size: 1,
+      totalItems: archived ? 0 : 5,
+      totalPages: 1
+    }));
+
+    renderEditor();
+    await waitForSettings();
+
+    fireEvent.change(screen.getByLabelText('CV title'), { target: { value: 'Frontend Developer CV' } });
+    await clickCreate();
+
+    expect(createCvMock).not.toHaveBeenCalled();
+    expect(updateCvContentMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Maximum amount of CVs reached. Admin settings allow up to 5 CVs per user.'))
+      .not.toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('surfaces an error and stays on the page when creation fails', async () => {

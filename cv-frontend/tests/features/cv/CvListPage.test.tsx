@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CvListPage } from '../../../src/features/cv/CvListPage';
 import { listCvs, searchCvs } from '../../../src/features/cv/cvApi';
 import { getCurrentUser } from '../../../src/features/auth/authStore';
@@ -32,6 +32,10 @@ const regularUser = {
 
 function emptyPage() {
   return { items: [], page: 1, size: 10, totalItems: 0, totalPages: 0 };
+}
+
+function limitPage(totalItems: number, archived = false) {
+  return { items: [], page: 1, size: 1, totalItems: archived ? 0 : totalItems, totalPages: 1 };
 }
 
 function renderList() {
@@ -80,5 +84,23 @@ describe('CvListPage', () => {
     expect(await screen.findByText('Log in to view CVs.')).toBeInTheDocument();
     expect(listCvsMock).not.toHaveBeenCalled();
     expect(searchCvs).not.toHaveBeenCalled();
+  });
+
+  it('shows a red danger toast when creating a CV at the limit', async () => {
+    getCurrentUserMock.mockReturnValue(regularUser);
+    listCvsMock.mockImplementation(async (params) => {
+      if (params.size === 1) {
+        return limitPage(5, Boolean(params.archived));
+      }
+
+      return emptyPage();
+    });
+
+    renderList();
+
+    fireEvent.click(await screen.findByRole('link', { name: /New CV/i }));
+
+    const toast = await screen.findByText('You reached the CV limit. Admin settings allow up to 5 CVs per user.');
+    expect(toast.closest('.toast')).toHaveClass('toast-danger');
   });
 });

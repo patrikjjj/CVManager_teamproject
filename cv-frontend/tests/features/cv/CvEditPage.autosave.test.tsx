@@ -3,11 +3,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CvEditPage } from '../../../src/features/cv/CvEditPage';
 import type { Cv } from '../../../src/features/cv/cvApi';
+import { getCurrentUser } from '../../../src/features/auth/authStore';
 
 const cvApiMocks = vi.hoisted(() => ({
   createCv: vi.fn(),
   deleteCv: vi.fn(),
   getCv: vi.fn(),
+  listCvs: vi.fn(),
   updateCvContent: vi.fn(),
   updateCvTitle: vi.fn(),
   updateSummarySection: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock('../../../src/features/cv/cvApi', () => ({
   createCv: cvApiMocks.createCv,
   deleteCv: cvApiMocks.deleteCv,
   getCv: cvApiMocks.getCv,
+  listCvs: cvApiMocks.listCvs,
   updateCvContent: cvApiMocks.updateCvContent,
   updateCvTitle: cvApiMocks.updateCvTitle,
   updateSummarySection: cvApiMocks.updateSummarySection,
@@ -32,14 +35,18 @@ vi.mock('../../../src/features/cv/cvApi', () => ({
   updateLinksSection: cvApiMocks.updateLinksSection
 }));
 
+vi.mock('../../../src/features/auth/authStore', () => ({ getCurrentUser: vi.fn() }));
+
 vi.mock('../../../src/app/settingsApi', () => ({
   DEFAULT_RUNTIME_SETTINGS: {
     applicationDisplayName: 'CV Manager',
-    aiEnabled: true
+    aiEnabled: true,
+    maxCvsPerUser: 5
   },
   getRuntimeSettings: vi.fn().mockResolvedValue({
     applicationDisplayName: 'CV Manager',
-    aiEnabled: true
+    aiEnabled: true,
+    maxCvsPerUser: 5
   })
 }));
 
@@ -48,6 +55,8 @@ vi.mock('../../../src/features/ai/aiApi', () => ({
   evaluateFit: vi.fn(),
   updateSuggestionStatus: vi.fn()
 }));
+
+const getCurrentUserMock = vi.mocked(getCurrentUser);
 
 function buildCv(overrides: Partial<Cv> = {}): Cv {
   return {
@@ -78,6 +87,14 @@ describe('CvEditPage autosave', () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    getCurrentUserMock.mockReturnValue({
+      userId: 1,
+      email: 'alice@example.com',
+      displayName: 'Alice',
+      admin: false,
+      roles: ['USER']
+    });
+    cvApiMocks.listCvs.mockResolvedValue({ items: [], page: 1, size: 1, totalItems: 0, totalPages: 0 });
   });
 
   it('autosaves a newly created CV draft after typing a title', async () => {

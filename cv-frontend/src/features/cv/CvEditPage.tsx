@@ -394,13 +394,10 @@ export function CvEditPage() {
         setTitle(cv.title);
         setContent(loadedContent);
         setPersistedCvId(String(cv.id));
-<<<<<<< HEAD
         initialRouteCvIdRef.current = String(cv.id);
         initialTitleRef.current = cv.title;
         initialContentRef.current = loadedContent;
-=======
         setCvAccent(getStoredCvAccent(cv.id));
->>>>>>> origin/main
         lastSavedTitleRef.current = cv.title;
         lastSavedContentRef.current = autosaveContentSnapshot(loadedContent);
         setAutosaveStatus('saved');

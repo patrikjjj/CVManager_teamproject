@@ -72,15 +72,9 @@ const paths: Record<string, JSX.Element> = {
   check: <path d="M5.5 12.5l4.2 4.2L18.8 7.5" />,
   alert: (
     <>
-<<<<<<< HEAD
-      <path d="M12 4.5 21 19.5H3z" />
-      <path d="M12 9v4.8" />
-      <circle cx="12" cy="16.8" r="0.7" />
-=======
       <path d="M12 8.5v4.5" />
       <path d="M12 16.2v.1" />
       <circle cx="12" cy="12" r="8.5" />
->>>>>>> origin/main
     </>
   ),
   clock: (

@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { FormEvent, MouseEvent, useEffect, useState } from 'react';
-=======
-import { useEffect, useRef, useState } from 'react';
->>>>>>> origin/main
+import { MouseEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -93,12 +89,7 @@ export function CvListPage() {
   const [notice, setNotice] = useState('');
   const [noticeTone, setNoticeTone] = useState<'success' | 'info' | 'danger'>('success');
   const [query, setQuery] = useState('');
-<<<<<<< HEAD
-  const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState<CvFilter>('active');
-=======
-  const [archived, setArchived] = useState(false);
->>>>>>> origin/main
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -108,14 +99,11 @@ export function CvListPage() {
   const [error, setError] = useState('');
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
-<<<<<<< HEAD
   const [statusChangeId, setStatusChangeId] = useState<number | null>(null);
   const [maxCvsPerUser, setMaxCvsPerUser] = useState(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
   const [totalCvsForUser, setTotalCvsForUser] = useState(0);
   const archived = filter === 'archived' ? true : filter === 'active' ? false : undefined;
-=======
   const loadRequestId = useRef(0);
->>>>>>> origin/main
 
   useEffect(() => {
     loadCvs();
@@ -163,12 +151,8 @@ export function CvListPage() {
       const response = activeQuery
         ? await searchCvs(activeQuery, listParams(targetPage))
         : await listCvs(listParams(targetPage));
-<<<<<<< HEAD
-      setCvs(orderCvs(response.items, filter));
-=======
       if (requestId !== loadRequestId.current) return;
-      setCvs(response.items);
->>>>>>> origin/main
+      setCvs(orderCvs(response.items, filter));
       setTotalItems(response.totalItems);
       setTotalPages(response.totalPages);
     } catch (exception) {
@@ -185,23 +169,6 @@ export function CvListPage() {
     setQuery(nextQuery);
     if (page !== 1) {
       setPage(1);
-<<<<<<< HEAD
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-    try {
-      const response = nextQuery ? await searchCvs(nextQuery, listParams(1)) : await listCvs(listParams(1));
-      setCvs(orderCvs(response.items, filter));
-      setTotalItems(response.totalItems);
-      setTotalPages(response.totalPages);
-    } catch (exception) {
-      setError(exception instanceof Error ? exception.message : 'Search failed');
-    } finally {
-      setLoading(false);
-=======
->>>>>>> origin/main
     }
   }
 

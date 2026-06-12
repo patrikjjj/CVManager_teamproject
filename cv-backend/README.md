@@ -32,6 +32,13 @@ cd cv-backend/CvManager.Api
 dotnet run
 ```
 
+Optional local AI configuration:
+
+1. Copy `.env.example` to `.env` in the repository root.
+2. Set `Ai__ApiKey` in `.env` to use the OpenAI-compatible provider.
+
+When `Ai__ApiKey` is not set, the backend uses the built-in mock AI provider.
+
 The project targets .NET 10 and serves on `http://localhost:8080`.
 
 Health check:
@@ -122,8 +129,9 @@ Supported setting keys:
 
 Token usage endpoint notes:
 
-- Supports optional query filters: `userId`, `actionType`, `model`, `status`,
-  `from`, `to`.
+- Supports optional query filters: `userId`, `userSearch`, `actionType`,
+  `model`, `status`, `from`, `to`.
+- Supports pagination query params: `page`, `size`.
 - Returns aggregate totals and recent matching AI usage records.
 
 User management endpoints:

@@ -32,7 +32,7 @@ For the full API contract and backend data model, see [cv-backend/README.md](cv-
 ## Prerequisites
 
 - .NET SDK 10 (LTS) for the ASP.NET Core backend
-- Node.js for the React frontend
+- Node.js 20 for the React frontend
 - Docker and Docker Compose
 - Git
 
@@ -273,8 +273,8 @@ by GitHub Actions. The workflow is defined in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs two jobs:
 
 - **Backend build & test** — builds the solution and runs the unit tests.
-- **Frontend build & type-check** — installs dependencies and runs the build
-  (which also type-checks).
+- **Frontend build, type-check & test** — installs dependencies, runs build
+  (`tsc && vite build`), and runs frontend tests (`npm test`).
 
 If a build or a test fails, the corresponding check turns red, which blocks the
 pull request from being merged.
@@ -297,25 +297,30 @@ Frontend (Node 20):
 cd cv-frontend
 npm ci
 npm run build
+npm test
 ```
 
 `npm run build` runs `tsc` (type-check) and then `vite build`, so a type error
 fails the build just like it does in CI.
 
 
-# Git Workflow ja koostööreeglid
+# Git Workflow And Collaboration Rules
 
 ## Branchid
 
-* `main` sisaldab alati töötavat koodi.
-* Uue funktsionaalsuse või vea paranduse jaoks luuakse eraldi branch kujul:
+- `main` must remain stable.
+- For GitHub issue work, branch names must include the issue number and a short
+  slug of the issue title:
+  - `feature/<issue-number>-<issue-title-slug>`
+  - `bugfix/<issue-number>-<issue-title-slug>`
+- For tasks without an issue number, use:
+  - `feature/<task-title-slug>`
+  - `bugfix/<task-title-slug>`
+- Do not use `#` in branch names.
 
-  * `feature/nimi`
-  * `bugfix/nimi`
+## Commits
 
-## Commitid
-
-Commiti sõnumid kirjutatakse inglise keeles ja kirjeldavalt.
+Commit messages must be in English and follow conventional style.
 
 Näited:
 
@@ -323,23 +328,25 @@ Näited:
 * `fix: resolve validation bug`
 * `docs: update README`
 
-## Pull Requestid
+## Pull Requests
 
-* Kõik muudatused lähevad `main` branchi ainult Pull Requesti kaudu.
-* PR peab sisaldama lühikirjeldust tehtud muudatustest.
-* Enne merge'i peab vähemalt üks tiimiliige tegema code review.
+- All changes go to `main` through Pull Requests.
+- PR title should match the related issue title when practical.
+- Link the related issue in the PR description.
+- Include behavior summary and verification notes.
+- Call out migrations, data resets, or security-sensitive changes explicitly.
 
 ## Code Review
 
-Review käigus kontrollitakse:
+Review checks should focus on:
 
-* koodi loetavust
-* funktsionaalsust
-* stiilijuhendi järgimist
-* võimalikke vigu
+* code readability
+* behavior correctness
+* style/convention consistency
+* potential bugs and risks
 
 ## Merge
 
-* Kasutame "Squash and Merge" meetodit.
-* Otse `main` branchi pushimine ei ole lubatud.
-* Konfliktide lahendamise eest vastutab PR autor.
+* Use "Squash and Merge".
+* Do not push directly to `main`.
+* PR author is responsible for resolving conflicts.

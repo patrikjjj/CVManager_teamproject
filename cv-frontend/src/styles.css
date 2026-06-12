@@ -17,6 +17,11 @@
   --mut: #767061;
   --brd: #eae5dc;
   --brd-soft: #f1ede6;
+  --bg-soft: #f7f9fc;
+  --row-hover: #fcfbf9;
+  --placeholder: #a59f93;
+  --auth-aside-bg: linear-gradient(165deg, #eef2fc 0%, #dbe4f8 55%, #cdd9f3 100%);
+  --backdrop: rgba(40, 33, 20, 0.4);
 
   /* Status */
   --ok: #1e7a57;
@@ -35,10 +40,42 @@
 
   color: var(--ink);
   background: var(--bg);
+  color-scheme: light;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="dark"] {
+  --acc: #7da2ff;
+  --acc-soft: #26395f;
+  --acc-mid: #38558e;
+  --acc-ink: #c4d4ff;
+
+  --bg: #202227;
+  --srf: #2a2d34;
+  --ink: #f0eee8;
+  --mut: #bbb4a9;
+  --brd: #464a54;
+  --brd-soft: #373b44;
+  --bg-soft: #262a31;
+  --row-hover: #30333a;
+  --placeholder: #8e887d;
+  --auth-aside-bg: linear-gradient(165deg, #303646 0%, #2a3448 52%, #243140 100%);
+  --backdrop: rgba(8, 10, 14, 0.62);
+
+  --ok: #77d6aa;
+  --ok-soft: #243d34;
+  --warn: #f1c875;
+  --warn-soft: #453923;
+  --danger: #ff9b82;
+  --danger-soft: #4d302b;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 16px 34px -22px rgba(0, 0, 0, 0.65);
+
+  color-scheme: dark;
 }
 
 * {
@@ -50,6 +87,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   background: var(--bg);
+  color: var(--ink);
 }
 
 a {
@@ -271,6 +309,11 @@ h4 {
   color: var(--ink);
 }
 
+.theme-toggle {
+  border: 1px solid var(--brd);
+  background: var(--bg);
+}
+
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -452,7 +495,7 @@ select.text-input {
 
 .text-input::placeholder,
 textarea.text-input::placeholder {
-  color: #a59f93;
+  color: var(--placeholder);
 }
 
 .text-input:focus,
@@ -679,7 +722,7 @@ tbody tr:last-child td {
 }
 
 tbody tr:hover td {
-  background: #fcfbf9;
+  background: var(--row-hover);
 }
 
 .table-sort {
@@ -1237,7 +1280,7 @@ tbody tr:hover td {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(40, 33, 20, 0.4);
+  background: var(--backdrop);
 }
 
 .modal-card {
@@ -1655,7 +1698,7 @@ tbody tr:hover td {
   gap: 40px;
   padding: 44px 52px;
   border-right: 1px solid var(--acc-mid);
-  background: linear-gradient(165deg, #eef2fc 0%, #dbe4f8 55%, #cdd9f3 100%);
+  background: var(--auth-aside-bg);
 }
 
 .auth-aside .brand {
@@ -1803,7 +1846,7 @@ tbody tr:hover td {
 }
 
 .search-field input::placeholder {
-  color: #a59f93;
+  color: var(--placeholder);
 }
 
 /* ============================================================

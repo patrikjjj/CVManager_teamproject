@@ -7,11 +7,32 @@ import { LoadingState } from '../components/LoadingState';
 import { Icon } from '../components/Icon';
 import { APP_SETTINGS_CHANGED_EVENT, DEFAULT_RUNTIME_SETTINGS, getRuntimeSettings } from './settingsApi';
 
+type Theme = 'light' | 'dark';
+
+const THEME_STORAGE_KEY = 'cv-manager-theme';
+
 function initialsFor(displayName: string, email: string) {
   const name = displayName.trim() || email.split('@')[0] || '';
   const parts = name.split(/[.\-_]+/).filter(Boolean);
   const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : name.slice(0, 2);
   return letters.toUpperCase() || '?';
+}
+
+function systemTheme(): Theme {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'light';
+  }
+
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function storedTheme(): Theme | null {
+  try {
+    const value = localStorage.getItem(THEME_STORAGE_KEY);
+    return value === 'dark' || value === 'light' ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 export function App() {
@@ -20,6 +41,7 @@ export function App() {
   const [user, setUser] = useState(getCurrentUser());
   const [isBootstrapping, setIsBootstrapping] = useState(!getCurrentUser());
   const [runtimeSettings, setRuntimeSettings] = useState(DEFAULT_RUNTIME_SETTINGS);
+  const [theme, setTheme] = useState<Theme>(() => storedTheme() ?? systemTheme());
 
   useEffect(() => {
     let active = true;
@@ -84,6 +106,16 @@ export function App() {
     document.title = runtimeSettings.applicationDisplayName;
   }, [runtimeSettings.applicationDisplayName]);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Non-critical preference; ignore storage failures.
+    }
+  }, [theme]);
+
   async function handleLogout() {
     try {
       await logoutSession();
@@ -144,6 +176,15 @@ export function App() {
           </nav>
 
           <div className="topnav-actions">
+            <button
+              className="icon-button theme-toggle"
+              type="button"
+              onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+            </button>
             {user ? (
               <>
                 <NavLink to="/profile" className="user-profile-link">

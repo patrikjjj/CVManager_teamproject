@@ -59,6 +59,7 @@ Admin-only routes:
 
 - `/admin` (redirects to `/admin/users`)
 - `/admin/users`
+- `/admin/token-usage`
 - `/admin/settings`
 
 ## Project Structure

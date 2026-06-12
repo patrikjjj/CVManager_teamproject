@@ -8,3 +8,11 @@ export function formatDateTime(value: string | null | undefined) {
     timeStyle: 'short'
   }).format(new Date(value));
 }
+
+export function formatNumber(value: number | null | undefined) {
+  if (value == null || Number.isNaN(value)) {
+    return '-';
+  }
+
+  return new Intl.NumberFormat(undefined).format(value);
+}

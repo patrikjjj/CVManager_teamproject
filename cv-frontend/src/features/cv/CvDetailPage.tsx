@@ -8,6 +8,8 @@ import { Icon } from '../../components/Icon';
 import { Cv, archiveCv, deleteCv, getCv, restoreCv } from './cvApi';
 import { CvDocument } from './CvDocument';
 import { downloadCvPdf } from './cvPdf';
+import { cvAccentOptions, getStoredCvAccent, saveStoredCvAccent } from './cvTheme';
+import type { CvAccent } from './cvTheme';
 
 export function CvDetailPage() {
   const { id } = useParams();
@@ -19,13 +21,22 @@ export function CvDetailPage() {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [cvAccent, setCvAccent] = useState<CvAccent>(() => (id ? getStoredCvAccent(id) : 'blue'));
 
   useEffect(() => {
     if (!id) return;
+    setCvAccent(getStoredCvAccent(id));
     getCv(id)
       .then(setCv)
       .catch(() => setError('Could not load CV'));
   }, [id]);
+
+  function handleAccentChange(accent: CvAccent) {
+    setCvAccent(accent);
+    if (cv) {
+      saveStoredCvAccent(cv.id, accent);
+    }
+  }
 
   async function handleArchive() {
     if (!cv) return;
@@ -49,7 +60,7 @@ export function CvDetailPage() {
     if (!cv) return;
     setRunningAction('download');
     setActionError('');
-    try { await downloadCvPdf(cv); }
+    try { await downloadCvPdf(cv, cvAccent); }
     catch (ex) { setActionError(ex instanceof Error ? ex.message : 'Download failed'); }
     finally { setRunningAction(''); }
   }
@@ -109,8 +120,27 @@ export function CvDetailPage() {
 
       {actionError ? <ErrorMessage message={actionError} /> : null}
 
+      <fieldset className="cv-accent-picker" aria-label="CV preview color">
+        <legend>CV color</legend>
+        <div className="cv-accent-options">
+          {cvAccentOptions.map((option) => (
+            <label key={option.value} className={`cv-accent-option ${option.value}`}>
+              <input
+                type="radio"
+                name="cv-accent"
+                value={option.value}
+                checked={cvAccent === option.value}
+                onChange={() => handleAccentChange(option.value)}
+              />
+              <span className="cv-accent-swatch" aria-hidden="true" />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="preview-stage">
-        <CvDocument title={cv.title} content={cv.content} />
+        <CvDocument title={cv.title} content={cv.content} accent={cvAccent} />
       </div>
 
       {confirmDeleteOpen ? (

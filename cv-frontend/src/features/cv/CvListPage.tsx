@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { FormEvent, MouseEvent, useEffect, useState } from 'react';
+=======
+import { useEffect, useRef, useState } from 'react';
+>>>>>>> origin/main
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -23,6 +27,7 @@ import {
   SortDirection
 } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
+import { getStoredCvAccent } from './cvTheme';
 
 const PAGE_SIZE = 5;
 type CvFilter = 'active' | 'archived' | 'all';
@@ -88,8 +93,12 @@ export function CvListPage() {
   const [notice, setNotice] = useState('');
   const [noticeTone, setNoticeTone] = useState<'success' | 'info' | 'danger'>('success');
   const [query, setQuery] = useState('');
+<<<<<<< HEAD
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [filter, setFilter] = useState<CvFilter>('active');
+=======
+  const [archived, setArchived] = useState(false);
+>>>>>>> origin/main
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -99,14 +108,18 @@ export function CvListPage() {
   const [error, setError] = useState('');
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+<<<<<<< HEAD
   const [statusChangeId, setStatusChangeId] = useState<number | null>(null);
   const [maxCvsPerUser, setMaxCvsPerUser] = useState(DEFAULT_RUNTIME_SETTINGS.maxCvsPerUser);
   const [totalCvsForUser, setTotalCvsForUser] = useState(0);
   const archived = filter === 'archived' ? true : filter === 'active' ? false : undefined;
+=======
+  const loadRequestId = useRef(0);
+>>>>>>> origin/main
 
   useEffect(() => {
     loadCvs();
-  }, [archived, page, sortBy, sortDirection]);
+  }, [archived, page, sortBy, sortDirection, query]);
 
   useEffect(() => {
     let active = true;
@@ -131,6 +144,10 @@ export function CvListPage() {
   }, [currentUser?.userId]);
 
   async function loadCvs(targetPage = page) {
+    const requestId = loadRequestId.current + 1;
+    loadRequestId.current = requestId;
+    const activeQuery = query.trim();
+
     if (!currentUser) {
       setCvs([]);
       setTotalItems(0);
@@ -143,25 +160,32 @@ export function CvListPage() {
     setLoading(true);
     setError('');
     try {
-      const response = submittedQuery
-        ? await searchCvs(submittedQuery, listParams(targetPage))
+      const response = activeQuery
+        ? await searchCvs(activeQuery, listParams(targetPage))
         : await listCvs(listParams(targetPage));
+<<<<<<< HEAD
       setCvs(orderCvs(response.items, filter));
+=======
+      if (requestId !== loadRequestId.current) return;
+      setCvs(response.items);
+>>>>>>> origin/main
       setTotalItems(response.totalItems);
       setTotalPages(response.totalPages);
     } catch (exception) {
+      if (requestId !== loadRequestId.current) return;
       setError(exception instanceof Error ? exception.message : 'Could not load CVs');
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) {
+        setLoading(false);
+      }
     }
   }
 
-  async function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const nextQuery = query.trim();
-    setSubmittedQuery(nextQuery);
+  function handleQueryChange(nextQuery: string) {
+    setQuery(nextQuery);
     if (page !== 1) {
       setPage(1);
+<<<<<<< HEAD
       return;
     }
 
@@ -176,6 +200,8 @@ export function CvListPage() {
       setError(exception instanceof Error ? exception.message : 'Search failed');
     } finally {
       setLoading(false);
+=======
+>>>>>>> origin/main
     }
   }
 
@@ -261,7 +287,7 @@ export function CvListPage() {
     setDownloadingId(cv.id);
     setError('');
     try {
-      await downloadCvPdf(await getCv(cv.id));
+      await downloadCvPdf(await getCv(cv.id), getStoredCvAccent(cv.id));
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Download failed');
     } finally {
@@ -389,17 +415,15 @@ export function CvListPage() {
           </button>
         </div>
 
-        <form className="search-field list-search" onSubmit={handleSearch}>
+        <div className="search-field list-search">
           <Icon name="search" size={16} />
           <input
             placeholder="Search by title or owner"
+            aria-label="Search CVs"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => handleQueryChange(event.target.value)}
           />
-          <Button type="submit" variant="secondary">
-            Search
-          </Button>
-        </form>
+        </div>
 
         <label className="sort-control">
           <span>Sort</span>

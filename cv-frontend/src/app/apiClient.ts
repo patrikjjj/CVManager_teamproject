@@ -58,8 +58,15 @@ async function errorMessage(response: Response) {
   }
 
   try {
-    const body = JSON.parse(text) as { message?: string };
-    return body.message ?? text;
+    const body = JSON.parse(text) as { message?: string; details?: unknown };
+    const base = body.message ?? text;
+    // Validation errors carry a per-field `details` list (e.g. "location: must not
+    // be blank"). Append it so the user sees which field failed instead of just
+    // the generic "Validation failed".
+    const details = Array.isArray(body.details)
+      ? body.details.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+      : [];
+    return details.length > 0 ? `${base}: ${details.join('; ')}` : base;
   } catch {
     return text;
   }

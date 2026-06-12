@@ -269,7 +269,9 @@ describe('CvEditPage autosave', () => {
     await new Promise(resolve => setTimeout(resolve, 1100));
 
     expect(cvApiMocks.updateCvContent).not.toHaveBeenCalled();
-    await screen.findByText(/Complete each link with a label and http or https URL before autosave can update links./i);
+    // The invalid field is flagged inline, and the top status points at the tab.
+    await screen.findByText(/Use a valid http or https URL\./i);
+    await screen.findByText(/check the highlighted Links fields\./i);
   });
 
   it('debounces autosave and only persists the latest edit payload', async () => {

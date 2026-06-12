@@ -4,6 +4,7 @@ import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { Cv } from './cvApi';
 import { CvDocument } from './CvDocument';
+import type { CvAccent } from './cvTheme';
 
 // The on-screen CV preview (`.doc`) is the single source of truth. To download
 // it we rasterize that exact DOM with html2canvas and place it into an A4 PDF
@@ -23,6 +24,7 @@ const PAGE_OVERFLOW_TOLERANCE_MM = 12;
 const DOC_WIDTH_PX = 794;
 const WATERMARK_FILE_SUFFIX = 'watermarked';
 const WATERMARK_TEXT = 'CV MANAGER';
+const SECOND_DOWNLOAD_DELAY_MS = 300;
 
 function sanitizeFilename(name: string) {
   const cleaned = name
@@ -30,6 +32,10 @@ function sanitizeFilename(name: string) {
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || 'cv';
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 }
 
 async function waitForAssets(node: HTMLElement) {
@@ -93,7 +99,7 @@ function createPdfFromCanvas(canvas: HTMLCanvasElement, options?: { watermarked?
  * download of matching A4 PDFs. Used by both the dashboard overflow menu and
  * the CV preview screen so the output is identical from either entry point.
  */
-export async function downloadCvPdf(cv: Cv): Promise<void> {
+export async function downloadCvPdf(cv: Cv, accent: CvAccent = 'blue'): Promise<void> {
   // Off-screen host so the capture is unaffected by page scroll/layout. It still
   // lives in the document, so the global `styles.css` rules for `.doc` apply.
   const host = document.createElement('div');
@@ -108,7 +114,7 @@ export async function downloadCvPdf(cv: Cv): Promise<void> {
 
   try {
     await new Promise<void>((resolve) => {
-      root.render(createElement(CvDocument, { title: cv.title, content: cv.content }));
+      root.render(createElement(CvDocument, { title: cv.title, content: cv.content, accent }));
       // Two frames lets React commit and the browser lay the document out.
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
@@ -125,6 +131,7 @@ export async function downloadCvPdf(cv: Cv): Promise<void> {
 
     const baseFilename = sanitizeFilename(cv.title);
     createPdfFromCanvas(canvas).save(`${baseFilename}.pdf`);
+    await wait(SECOND_DOWNLOAD_DELAY_MS);
     createPdfFromCanvas(canvas, { watermarked: true }).save(`${baseFilename}-${WATERMARK_FILE_SUFFIX}.pdf`);
   } finally {
     root.unmount();

@@ -56,6 +56,12 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
   });
 
+  it('does not prefill login credentials', () => {
+    renderLogin();
+    expect(screen.getByLabelText('Email')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+  });
+
   it('submits the entered credentials, stores the user and redirects on success', async () => {
     loginMock.mockResolvedValue(sampleUser);
     renderLogin();

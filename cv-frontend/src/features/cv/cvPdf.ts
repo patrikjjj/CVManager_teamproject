@@ -24,6 +24,7 @@ const PAGE_OVERFLOW_TOLERANCE_MM = 12;
 const DOC_WIDTH_PX = 794;
 const WATERMARK_FILE_SUFFIX = 'watermarked';
 const WATERMARK_TEXT = 'CV MANAGER';
+const SECOND_DOWNLOAD_DELAY_MS = 300;
 
 function sanitizeFilename(name: string) {
   const cleaned = name
@@ -31,6 +32,10 @@ function sanitizeFilename(name: string) {
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || 'cv';
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 }
 
 async function waitForAssets(node: HTMLElement) {
@@ -126,6 +131,7 @@ export async function downloadCvPdf(cv: Cv, accent: CvAccent = 'blue'): Promise<
 
     const baseFilename = sanitizeFilename(cv.title);
     createPdfFromCanvas(canvas).save(`${baseFilename}.pdf`);
+    await wait(SECOND_DOWNLOAD_DELAY_MS);
     createPdfFromCanvas(canvas, { watermarked: true }).save(`${baseFilename}-${WATERMARK_FILE_SUFFIX}.pdf`);
   } finally {
     root.unmount();

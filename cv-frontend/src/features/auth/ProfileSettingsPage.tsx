@@ -1,17 +1,20 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { FormField, TextInput } from '../../components/FormField';
 import { PageHeader } from '../../components/PageHeader';
-import { getCurrentSession, updateProfile } from './authApi';
-import { getCurrentUser, saveCurrentUser } from './authStore';
+import { deleteAccount, getCurrentSession, updateProfile } from './authApi';
+import { clearCurrentUser, getCurrentUser, saveCurrentUser } from './authStore';
 
 export function ProfileSettingsPage() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState(getCurrentUser()?.email ?? '');
   const [displayName, setDisplayName] = useState(getCurrentUser()?.displayName ?? '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -65,9 +68,29 @@ export function ProfileSettingsPage() {
     }
   }
 
+  async function handleDeleteAccount() {
+    const confirmed = window.confirm(
+      'Delete your account? Your account and CVs will be hidden from the application, but retained in the database.'
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setError('');
+    setNotice('');
+
+    try {
+      await deleteAccount();
+      clearCurrentUser();
+      navigate('/login');
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : 'Could not delete account');
+      setDeleting(false);
+    }
+  }
+
   return (
     <section className="page-section narrow">
-      <PageHeader title="Profile Settings" description="Manage your display name and password." />
+      <PageHeader title="Profile Settings" description="Manage your display name, password, and account access." />
 
       {error ? <ErrorMessage message={error} /> : null}
       {notice ? <p className="notice-message">{notice}</p> : null}
@@ -118,6 +141,16 @@ export function ProfileSettingsPage() {
           </Button>
         </div>
       </form>
+
+      <section className="panel danger-zone" aria-labelledby="delete-account-heading">
+        <div>
+          <h3 id="delete-account-heading">Delete Account</h3>
+          <p className="muted">Deactivate your account and hide your CVs from the application.</p>
+        </div>
+        <Button type="button" variant="danger" onClick={handleDeleteAccount} disabled={deleting}>
+          {deleting ? 'Deleting...' : 'Delete account'}
+        </Button>
+      </section>
     </section>
   );
 }

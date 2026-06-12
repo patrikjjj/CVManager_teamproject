@@ -1,4 +1,3 @@
-using System.Text.Encodings.Web;
 using CvManager.Cvs.Dto;
 
 namespace CvManager.Common.Validation;
@@ -123,6 +122,6 @@ public static class CvContentSanitizer
 
     private static string? Sanitize(string? value)
     {
-        return value is null ? null : HtmlEncoder.Default.Encode(value);
+        return value;
     }
 }

@@ -422,7 +422,7 @@ public class CvOwnershipTests
     }
 
     [Fact]
-    public void UpdateCvContentEscapesUnsafeTextBeforePersistence()
+    public void UpdateCvContentPreservesLiteralText()
     {
         var harness = CreateHarness();
         var content = new CvContent(
@@ -432,8 +432,22 @@ public class CvOwnershipTests
 
         var updated = harness.CvService.UpdateCvContent(1, content, AliceId, requesterIsAdmin: false);
 
-        Assert.Equal("&lt;b&gt;Alice&lt;/b&gt;", updated.Content?.PersonalDetails?.FullName);
-        Assert.Equal("&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt;", updated.Content?.Summary);
+        Assert.Equal("<b>Alice</b>", updated.Content?.PersonalDetails?.FullName);
+        Assert.Equal("<script>alert('x')</script>", updated.Content?.Summary);
+    }
+
+    [Fact]
+    public void GetCvDecodesLegacyHtmlEntitiesInStoredContent()
+    {
+        var harness = CreateHarness();
+        var cv = harness.DbContext.Cvs.Single(item => item.Id == 1);
+        cv.Content = "{\"personalDetails\":{\"fullName\":\"Research &amp; Development\"},\"summary\":\"Tom &#39;TJ&#39; &amp; Co\"}";
+        harness.DbContext.SaveChanges();
+
+        var loaded = harness.CvService.GetCv(1, AliceId, requesterIsAdmin: false);
+
+        Assert.Equal("Research & Development", loaded.Content?.PersonalDetails?.FullName);
+        Assert.Equal("Tom 'TJ' & Co", loaded.Content?.Summary);
     }
 
     [Fact]

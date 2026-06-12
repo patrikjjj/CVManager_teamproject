@@ -127,7 +127,7 @@ export function CvDetailPage() {
             setDeleteError('');
           }}
         >
-          <p>This permanently removes the CV and all of its content. This can’t be undone.</p>
+          <p>This CV will be hidden from the application but retained in the database.</p>
         </ConfirmDialog>
       ) : null}
     </section>

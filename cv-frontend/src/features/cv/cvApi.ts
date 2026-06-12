@@ -48,6 +48,8 @@ export type Cv = {
   content?: CvContent;
 };
 
+export type CvListItem = Omit<Cv, 'content'>;
+
 export type PageResponse<T> = {
   items: T[];
   page: number;
@@ -56,7 +58,7 @@ export type PageResponse<T> = {
   totalPages: number;
 };
 
-export type CvSortBy = 'title' | 'ownerEmail' | 'updatedAt';
+export type CvSortBy = 'title' | 'updatedAt';
 export type SortDirection = 'asc' | 'desc';
 
 export type CvListParams = {
@@ -93,13 +95,13 @@ function buildCvListQuery(params: CvListParams = {}) {
 
 export function listCvs(params: CvListParams = {}) {
   const query = buildCvListQuery(params);
-  return apiRequest<PageResponse<Cv>>(`/api/cvs${query ? `?${query}` : ''}`);
+  return apiRequest<PageResponse<CvListItem>>(`/api/cvs${query ? `?${query}` : ''}`);
 }
 
 export function searchCvs(query: string, params: CvListParams = {}) {
   const search = new URLSearchParams(buildCvListQuery(params));
   search.set('q', query);
-  return apiRequest<PageResponse<Cv>>(`/api/cvs/search?${search.toString()}`);
+  return apiRequest<PageResponse<CvListItem>>(`/api/cvs/search?${search.toString()}`);
 }
 
 export function getCv(id: string | number) {

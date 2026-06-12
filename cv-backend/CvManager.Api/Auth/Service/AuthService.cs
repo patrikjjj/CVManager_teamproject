@@ -114,6 +114,22 @@ public class AuthService
         return ToLoginResponse(user);
     }
 
+    public void DeleteAccount(long userId)
+    {
+        var user = _dbContext.Users
+            .FirstOrDefault(u => u.Id == userId && u.DeletedAt == null)
+            ?? throw new BadRequestException("Account could not be deleted", "PROFILE_NOT_FOUND");
+
+        var deletedAt = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
+        user.DeletedAt = deletedAt;
+        foreach (var cv in _dbContext.Cvs.Where(cv => cv.OwnerUserId == userId && cv.DeletedAt == null))
+        {
+            cv.DeletedAt = deletedAt;
+        }
+
+        _dbContext.SaveChanges();
+    }
+
     private bool PasswordMatches(UserAccount user, string password)
     {
         try

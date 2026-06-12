@@ -22,6 +22,8 @@ public class AppDbContext : DbContext
 
     public DbSet<AiSuggestion> AiSuggestions => Set<AiSuggestion>();
 
+    public DbSet<AiTokenUsage> AiTokenUsages => Set<AiTokenUsage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<UserAccount>(entity =>
@@ -46,8 +48,6 @@ public class AppDbContext : DbContext
             entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
             entity.Property(x => x.OwnerUserId).HasColumnName("owner_user_id").IsRequired();
             entity.Property(x => x.Title).HasColumnName("title").HasMaxLength(255).IsRequired();
-            entity.Property(x => x.UploadedHtmlFilePath).HasColumnName("uploaded_html_file_path")
-                .HasMaxLength(500).IsRequired(false);
             entity.Property(x => x.Content).HasColumnName("content")
                 .HasColumnType("jsonb").IsRequired().HasDefaultValueSql("'{}'");
             entity.Property(x => x.IsArchived).HasColumnName("is_archived").IsRequired();
@@ -55,6 +55,8 @@ public class AppDbContext : DbContext
                 .HasColumnType("timestamp without time zone").IsRequired();
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at")
                 .HasColumnType("timestamp without time zone").IsRequired();
+            entity.Property(x => x.DeletedAt).HasColumnName("deleted_at")
+                .HasColumnType("timestamp without time zone").IsRequired(false);
             entity.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerUserId).IsRequired();
             entity.HasIndex(x => x.OwnerUserId).HasDatabaseName("idx_cv_owner_user_id");
         });
@@ -85,7 +87,29 @@ public class AppDbContext : DbContext
             entity.HasIndex(x => x.CvId).HasDatabaseName("idx_ai_suggestion_cv_id");
         });
 
-        modelBuilder.Entity<Role>(entity => 
+        modelBuilder.Entity<AiTokenUsage>(entity =>
+        {
+            entity.ToTable("ai_token_usage");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(x => x.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(x => x.ActionType).HasColumnName("action_type")
+                .HasMaxLength(100).HasConversion<string>().IsRequired();
+            entity.Property(x => x.Model).HasColumnName("model").HasMaxLength(200).IsRequired();
+            entity.Property(x => x.PromptTokens).HasColumnName("prompt_tokens").IsRequired();
+            entity.Property(x => x.CompletionTokens).HasColumnName("completion_tokens").IsRequired();
+            entity.Property(x => x.TotalTokens).HasColumnName("total_tokens").IsRequired();
+            entity.Property(x => x.CvId).HasColumnName("cv_id").IsRequired(false);
+            entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(50).IsRequired();
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at")
+                .HasColumnType("timestamp without time zone").IsRequired();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).IsRequired();
+            entity.HasOne(x => x.Cv).WithMany().HasForeignKey(x => x.CvId).IsRequired(false);
+            entity.HasIndex(x => x.UserId).HasDatabaseName("idx_ai_token_usage_user_id");
+            entity.HasIndex(x => x.CreatedAt).HasDatabaseName("idx_ai_token_usage_created_at");
+        });
+
+        modelBuilder.Entity<Role>(entity =>
         {
             entity.ToTable("role");
             entity.HasKey(x => x.Id);
@@ -147,6 +171,12 @@ public class AppDbContext : DbContext
                     if (suggestion.CreatedAt == default)
                     {
                         suggestion.CreatedAt = now;
+                    }
+                    break;
+                case EntityState.Added when entry.Entity is AiTokenUsage usage:
+                    if (usage.CreatedAt == default)
+                    {
+                        usage.CreatedAt = now;
                     }
                     break;
                 case EntityState.Modified when entry.Entity is Cv modifiedCv:

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using CvManager.Admin.Model;
 using CvManager.Ai.Dto;
 using CvManager.Ai.Model;
 using CvManager.Admin.Service;
@@ -16,6 +17,9 @@ public class AiApplicationService
     public const string StatusPending = "PENDING";
     public const string StatusAccepted = "ACCEPTED";
     public const string StatusDismissed = "DISMISSED";
+
+    // Recorded as the model on a blocked attempt, where no provider call is made.
+    private const string UnknownModel = "unknown";
 
     private static readonly HashSet<string> AllowedStatuses = new(StringComparer.Ordinal)
     {
@@ -87,7 +91,14 @@ public class AiApplicationService
         var cvResponse = _cvService.GetCv(cvId, requesterUserId, requesterIsAdmin);
         var cv = _cvService.FindCv(cvResponse.Id);
         var source = ExtractSource(actionType, cvResponse);
-        var suggestedText = await _aiService.SuggestAsync(actionType, source, jobPosition);
+
+        // Token limits are only consulted (and usage only recorded) when tracking is enabled.
+        // In hard mode EvaluateTokenLimits records a blocked attempt and throws before the call;
+        // in soft mode it returns true so the served call is flagged as over the limit.
+        var trackUsage = _appSettingsService.IsAiTokenTrackingEnabled();
+        var overLimit = trackUsage && EvaluateTokenLimits(actionType, requesterUserId, cv.Id);
+
+        var completion = await _aiService.SuggestAsync(actionType, source, jobPosition);
 
         var suggestion = new AiSuggestion
         {
@@ -95,13 +106,109 @@ public class AiApplicationService
             CvId = cv.Id,
             ActionType = actionType,
             OriginalText = source,
-            SuggestedText = suggestedText,
+            SuggestedText = completion.Text,
             Status = StatusPending,
         };
 
         _dbContext.AiSuggestions.Add(suggestion);
         _dbContext.SaveChanges();
+
+        if (trackUsage)
+        {
+            RecordUsage(
+                requesterUserId,
+                actionType,
+                cv.Id,
+                completion,
+                overLimit ? AiUsageStatus.OverLimit : AiUsageStatus.Success);
+        }
+
         return ToResponse(suggestion);
+    }
+
+    // Checks the per-user and global token limits for the current period. Returns true when a
+    // limit is already reached but the mode is "soft" (serve the call and flag it). In "hard"
+    // mode it records a blocked attempt and throws 429. Returns false when no limit is reached
+    // (or none is configured).
+    private bool EvaluateTokenLimits(AiActionType actionType, long userId, long cvId)
+    {
+        var perUserLimit = _appSettingsService.GetAiTokenLimitPerUser();
+        var globalLimit = _appSettingsService.GetAiTokenLimitGlobal();
+        if (perUserLimit <= 0 && globalLimit <= 0)
+        {
+            return false;
+        }
+
+        var windowStart = CurrentPeriodStart(_appSettingsService.GetAiTokenLimitPeriod());
+
+        // Blocked attempts spent no tokens, so they are excluded from the running totals.
+        var counted = _dbContext.AiTokenUsages.AsNoTracking()
+            .Where(usage => usage.CreatedAt >= windowStart && usage.Status != AiUsageStatus.Blocked);
+
+        string? reachedLimit = null;
+        if (perUserLimit > 0)
+        {
+            // Nullable selector + coalesce: SUM over no rows is NULL on PostgreSQL.
+            var userTokens = counted.Where(usage => usage.UserId == userId).Sum(usage => (long?)usage.TotalTokens) ?? 0;
+            if (userTokens >= perUserLimit)
+            {
+                reachedLimit = "per-user";
+            }
+        }
+
+        if (reachedLimit == null && globalLimit > 0)
+        {
+            var globalTokens = counted.Sum(usage => (long?)usage.TotalTokens) ?? 0;
+            if (globalTokens >= globalLimit)
+            {
+                reachedLimit = "global";
+            }
+        }
+
+        if (reachedLimit == null)
+        {
+            return false;
+        }
+
+        if (string.Equals(_appSettingsService.GetAiTokenLimitMode(), AiTokenLimitModes.Hard, StringComparison.Ordinal))
+        {
+            RecordUsage(
+                userId,
+                actionType,
+                cvId,
+                new AiCompletion(string.Empty, new AiTokenCount(0, 0, 0), UnknownModel),
+                AiUsageStatus.Blocked);
+            throw new TooManyRequestsException(
+                $"The {reachedLimit} AI token limit has been reached", "AI_TOKEN_LIMIT_REACHED");
+        }
+
+        return true;
+    }
+
+    private void RecordUsage(long userId, AiActionType actionType, long cvId, AiCompletion completion, string status)
+    {
+        _dbContext.AiTokenUsages.Add(new AiTokenUsage
+        {
+            UserId = userId,
+            ActionType = actionType,
+            Model = completion.Model,
+            PromptTokens = completion.Usage.PromptTokens,
+            CompletionTokens = completion.Usage.CompletionTokens,
+            TotalTokens = completion.Usage.TotalTokens,
+            CvId = cvId,
+            Status = status,
+        });
+        _dbContext.SaveChanges();
+    }
+
+    // Start of the current usage window: midnight today for "daily", the first of the month
+    // otherwise. Uses Unspecified kind to match how created_at timestamps are stored.
+    private static DateTime CurrentPeriodStart(string period)
+    {
+        var now = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
+        return string.Equals(period, AiTokenLimitPeriods.Daily, StringComparison.Ordinal)
+            ? now.Date
+            : new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
     }
 
     public AiSuggestionResponse UpdateSuggestionStatus(

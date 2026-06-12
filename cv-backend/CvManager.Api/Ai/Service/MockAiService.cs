@@ -7,14 +7,28 @@ namespace CvManager.Ai.Service;
 // without a real provider, as allowed by the acceptance criteria.
 public class MockAiService : IAiService
 {
-    public Task<string> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
+    private const string MockModel = "mock";
+
+    public Task<AiCompletion> SuggestAsync(AiActionType actionType, string input, string? jobPosition = null)
+    {
+        var text = BuildText(actionType, input, jobPosition);
+        // No real provider is called, so approximate the token usage from the text length
+        // (~4 characters per token) to keep usage tracking demoable without credentials.
+        var usage = new AiTokenCount(EstimateTokens(input), EstimateTokens(text), EstimateTokens(input) + EstimateTokens(text));
+        return Task.FromResult(new AiCompletion(text, usage, MockModel));
+    }
+
+    private static int EstimateTokens(string text) =>
+        string.IsNullOrEmpty(text) ? 0 : Math.Max(1, text.Length / 4);
+
+    private static string BuildText(AiActionType actionType, string input, string? jobPosition)
     {
         switch (actionType)
         {
             case AiActionType.EVALUATE_FIT:
-                return Task.FromResult(MockEvaluation(jobPosition));
+                return MockEvaluation(jobPosition);
             case AiActionType.IMPROVE_SUMMARY:
-                return Task.FromResult(JsonSerializer.Serialize(new
+                return JsonSerializer.Serialize(new
                 {
                     summary = "Mock improved summary — configure an AI API key for a real suggestion.",
                     rationale = new[]
@@ -22,35 +36,35 @@ public class MockAiService : IAiService
                         "Leads with the candidate's strongest, role-relevant experience",
                         "Replaces vague phrasing with concrete, active wording",
                     },
-                }));
+                });
             case AiActionType.IMPROVE_EDUCATION:
-                return Task.FromResult(JsonSerializer.Serialize(new
+                return JsonSerializer.Serialize(new
                 {
                     entries = new[]
                     {
                         new { institution = "University of Example", degree = "Bachelor", field = "Computer Science", startYear = "2020", endYear = "2024" },
                     },
-                }));
+                });
             case AiActionType.IMPROVE_WORK_EXPERIENCE:
-                return Task.FromResult(JsonSerializer.Serialize(new
+                return JsonSerializer.Serialize(new
                 {
                     entries = new[]
                     {
                         new { title = "Software Engineer", employer = "Acme Inc.", startDate = "Jan 2022", endDate = "Present", description = "Mock improved description — configure an AI API key for a real suggestion." },
                     },
-                }));
+                });
             case AiActionType.IMPROVE_SKILLS:
-                return Task.FromResult(JsonSerializer.Serialize(new
+                return JsonSerializer.Serialize(new
                 {
                     entries = new[]
                     {
                         new { name = "JavaScript", level = "3 years" },
                         new { name = "TypeScript", level = "2 years" },
                     },
-                }));
+                });
             default:
                 var label = actionType.ToString().ToLowerInvariant().Replace('_', ' ');
-                return Task.FromResult("Mock " + label + " suggestion for content from: " + input);
+                return "Mock " + label + " suggestion for content from: " + input;
         }
     }
 

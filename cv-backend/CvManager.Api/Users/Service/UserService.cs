@@ -90,7 +90,13 @@ public class UserService
                 "USER_SELF_DELETE_FORBIDDEN");
         }
 
-        user.DeletedAt = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
+        var deletedAt = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
+        user.DeletedAt = deletedAt;
+        foreach (var cv in _dbContext.Cvs.Where(cv => cv.OwnerUserId == id && cv.DeletedAt == null))
+        {
+            cv.DeletedAt = deletedAt;
+        }
+
         _dbContext.SaveChanges();
     }
 
@@ -110,6 +116,11 @@ public class UserService
             .Select(role => role.Trim().ToUpperInvariant())
             .Distinct()
             .ToList();
+
+        if (normalizedNames.Contains(AppRoles.Admin))
+        {
+            normalizedNames = new List<string> { AppRoles.Admin };
+        }
 
         if (normalizedNames.Count == 0)
         {

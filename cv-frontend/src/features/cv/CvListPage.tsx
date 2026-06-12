@@ -9,7 +9,7 @@ import { Toast } from '../../components/Toast';
 import { Icon } from '../../components/Icon';
 import { formatDateTime } from '../../lib/formatters';
 import { getCurrentUser } from '../auth/authStore';
-import { createCv, Cv, CvSortBy, deleteCv, listCvs, searchCvs, SortDirection } from './cvApi';
+import { createCv, CvListItem, CvSortBy, deleteCv, getCv, listCvs, searchCvs, SortDirection } from './cvApi';
 import { downloadCvPdf } from './cvPdf';
 
 const PAGE_SIZE = 5;
@@ -46,17 +46,16 @@ const sortOptions: { value: string; label: string; sortBy: CvSortBy; direction: 
   { value: 'updatedAt:desc', label: 'Last edited', sortBy: 'updatedAt', direction: 'desc' },
   { value: 'updatedAt:asc', label: 'Oldest edited', sortBy: 'updatedAt', direction: 'asc' },
   { value: 'title:asc', label: 'Title A–Z', sortBy: 'title', direction: 'asc' },
-  { value: 'title:desc', label: 'Title Z–A', sortBy: 'title', direction: 'desc' },
-  { value: 'ownerEmail:asc', label: 'Owner A–Z', sortBy: 'ownerEmail', direction: 'asc' }
+  { value: 'title:desc', label: 'Title Z–A', sortBy: 'title', direction: 'desc' }
 ];
 
 export function CvListPage() {
   const currentUser = getCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const [cvs, setCvs] = useState<Cv[]>([]);
+  const [cvs, setCvs] = useState<CvListItem[]>([]);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<Cv | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CvListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [notice, setNotice] = useState('');
@@ -175,7 +174,7 @@ export function CvListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function requestDelete(cv: Cv) {
+  function requestDelete(cv: CvListItem) {
     setOpenMenu(null);
     setDeleteError('');
     setPendingDelete(cv);
@@ -198,12 +197,12 @@ export function CvListPage() {
     }
   }
 
-  async function handleDownloadPdf(cv: Cv) {
+  async function handleDownloadPdf(cv: CvListItem) {
     setOpenMenu(null);
     setDownloadingId(cv.id);
     setError('');
     try {
-      await downloadCvPdf(cv);
+      await downloadCvPdf(await getCv(cv.id));
     } catch (exception) {
       setError(exception instanceof Error ? exception.message : 'Download failed');
     } finally {
@@ -211,14 +210,15 @@ export function CvListPage() {
     }
   }
 
-  async function handleDuplicate(cv: Cv) {
+  async function handleDuplicate(cv: CvListItem) {
     setOpenMenu(null);
     setDuplicatingId(cv.id);
     setError('');
     try {
+      const source = await getCv(cv.id);
       await createCv({
         title: duplicateTitle(cv.title, cvs.map((item) => item.title)),
-        content: cv.content
+        content: source.content
       });
       await loadCvs(1);
       if (page !== 1) {
@@ -434,7 +434,7 @@ export function CvListPage() {
             setDeleteError('');
           }}
         >
-          <p>This permanently removes the CV and all of its content. This can’t be undone.</p>
+          <p>This CV will be hidden from the application but retained in the database.</p>
         </ConfirmDialog>
       ) : null}
 

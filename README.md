@@ -1,12 +1,7 @@
 # CV Manager Summer School
 
 Educational starter application for a one-week CV manager improvement project.
-
-## Scope Of This README
-
-- Repository-level overview and local setup.
-- High-level feature summary.
-- Pointers to backend/frontend READMEs for implementation details.
+This project was worked on by 5 team members in a hackathon style competition against other teams.
 
 ## Features Overview
 
